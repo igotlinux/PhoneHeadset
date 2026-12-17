@@ -1,0 +1,11 @@
+# Build outputs
+build/
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+
+# macOS & logs
+.DS_Store
+*.log
+*.dSYM/

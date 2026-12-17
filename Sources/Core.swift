@@ -1,0 +1,815 @@
+// Core.swift — Logging, ADB Wi-Fi / Call Monitor, Smart Dual-Mode Audio Streamer, Contacts/Recents, Unified AppState
+
+import AppKit
+import AVFoundation
+import Combine
+
+// MARK: - Logging
+
+final class AppLog: @unchecked Sendable {
+    static let shared = AppLog()
+    private(set) var lines: [String] = []
+    var onLine: ((String) -> Void)?
+    private let fileQueue = DispatchQueue(label: "log.file")
+
+    static let fileURL: URL = {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("PhoneHeadset.log")
+    }()
+
+    func add(_ text: String) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        let line = "[\(f.string(from: Date()))] \(text)"
+        DispatchQueue.main.async {
+            self.lines.append(line)
+            if self.lines.count > 2000 { self.lines.removeFirst(500) }
+            self.onLine?(line)
+        }
+        print(line)
+        fileQueue.async { self.appendToFile(line + "\n") }
+    }
+
+    private func appendToFile(_ s: String) {
+        let url = AppLog.fileURL
+        guard let data = s.data(using: .utf8) else { return }
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(data); try? h.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+}
+
+func log(_ text: String) { AppLog.shared.add(text) }
+
+// MARK: - Models
+
+enum ActiveStreamMode: Equatable {
+    case none
+    case media
+    case callVoice
+}
+
+struct PhoneContact: Identifiable, Equatable, Hashable {
+    let id: String
+    let name: String
+    let number: String
+    let digits: String
+
+    var initials: String {
+        let words = name.split(separator: " ")
+        let chars = words.prefix(2).compactMap { $0.first }.map { String($0).uppercased() }
+        return chars.isEmpty ? "#" : chars.joined()
+    }
+}
+
+struct RecentCall: Identifiable, Equatable {
+    let id: String
+    let name: String?
+    let number: String
+    let type: Int // 1=incoming, 2=outgoing, 3=missed, 5=rejected
+    let date: Date
+}
+
+func normalizePhoneDigits(_ s: String) -> String {
+    let d = s.filter { $0.isNumber }
+    return d.count > 10 ? String(d.suffix(10)) : d
+}
+
+struct AdbStatus: Equatable {
+    var serial: String?
+    var isWifi: Bool = false
+    var model: String?
+    var callState: Int = 0 // 0 = idle, 1 = ringing, 2 = active/dialing
+    var incomingNumber: String?
+
+    var isConnected: Bool { serial != nil }
+}
+
+// MARK: - ADB + scrcpy Engine (Wireless / USB Audio & Call Control)
+
+final class AdbAudioEngine {
+    private var proc: Process?
+    private(set) var activeMode: ActiveStreamMode = .none
+    private var desiredMode: ActiveStreamMode = .none
+    private var activeSerial: String?
+    var onStreamChange: ((ActiveStreamMode) -> Void)?
+
+    static func tool(_ name: String) -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let dirs = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "\(home)/Library/Android/sdk/platform-tools",
+            "/usr/bin"
+        ]
+        for dir in dirs {
+            let p = "\(dir)/\(name)"
+            if FileManager.default.isExecutableFile(atPath: p) { return p }
+        }
+        return nil
+    }
+
+    static func runAdb(_ args: [String], timeout: TimeInterval = 4.0) -> String {
+        guard let adb = tool("adb") else { return "" }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: adb)
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        do { try p.run() } catch { return "" }
+
+        var outputData = Data()
+        let readGroup = DispatchGroup()
+        readGroup.enter()
+        DispatchQueue.global(qos: .utility).async {
+            outputData = pipe.fileHandleForReading.readDataToEndOfFile()
+            readGroup.leave()
+        }
+
+        let sem = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in sem.signal() }
+        if sem.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            _ = readGroup.wait(timeout: .now() + 0.5)
+            return ""
+        }
+        _ = readGroup.wait(timeout: .now() + 1.0)
+        return String(data: outputData, encoding: .utf8) ?? ""
+    }
+
+    static func pollStatus() -> AdbStatus {
+        let out = runAdb(["devices", "-l"], timeout: 3.0)
+        var wifiDev: (String, String?)?
+        var usbDev: (String, String?)?
+
+        for line in out.split(separator: "\n").dropFirst() {
+            let parts = line.split(whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 2, parts[1] == "device" else { continue }
+            let serial = String(parts[0])
+            let model = parts.first(where: { $0.hasPrefix("model:") }).map { String($0.dropFirst(6)) }
+            if serial.contains(":") {
+                if wifiDev == nil { wifiDev = (serial, model) }
+            } else {
+                if usbDev == nil { usbDev = (serial, model) }
+            }
+        }
+
+        guard let chosen = wifiDev ?? usbDev else { return AdbStatus() }
+        var st = AdbStatus(serial: chosen.0, isWifi: chosen.0.contains(":"), model: chosen.1)
+
+        let cmd = "dumpsys telephony.registry | grep -E 'mCallState=|mCallIncomingNumber='; dumpsys telecom | grep -E 'state=(RINGING|DIALING|CONNECTING|ACTIVE)'"
+        let tel = runAdb(["-s", chosen.0, "shell", cmd], timeout: 3.0)
+        var maxState = 0
+        var number: String?
+        for raw in tel.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("mCallState="), let v = Int(line.dropFirst("mCallState=".count)) {
+                if v == 1 { maxState = 1 }
+                else if v == 2 && maxState != 1 { maxState = 2 }
+            } else if line.hasPrefix("mCallIncomingNumber=") {
+                let n = String(line.dropFirst("mCallIncomingNumber=".count)).trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty { number = n }
+            } else if line.contains("state=RINGING") {
+                maxState = 1
+            } else if line.contains("state=DIALING") || line.contains("state=CONNECTING") || line.contains("state=ACTIVE") {
+                if maxState != 1 { maxState = 2 }
+            }
+        }
+        st.callState = maxState
+        st.incomingNumber = number
+        return st
+    }
+
+    static func fetchDeviceName(serial: String) -> String? {
+        let out = runAdb(["-s", serial, "shell", "settings", "get", "global", "device_name"], timeout: 3.0)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (out.isEmpty || out == "null") ? nil : out
+    }
+
+    static func getVoiceCallVolume(serial: String) -> Int? {
+        let out = runAdb(["-s", serial, "shell", "cmd", "media_session", "volume", "--stream", "0", "--get"], timeout: 3.0)
+        // Parses: "[V] volume is 7 in range [1..7]"
+        guard let r = out.range(of: "volume is ") else { return nil }
+        let rest = out[r.upperBound...]
+        let digits = rest.prefix(while: { $0.isNumber })
+        return Int(digits)
+    }
+
+    static func setVoiceCallVolume(serial: String, level: Int) {
+        _ = runAdb(["-s", serial, "shell", "cmd", "media_session", "volume", "--stream", "0", "--set", "\(level)"], timeout: 3.0)
+    }
+
+    static func answerCall(serial: String) {
+        log("ADB: answering call")
+        _ = runAdb(["-s", serial, "shell", "input", "keyevent", "5"])
+    }
+
+    static func endCall(serial: String) {
+        log("ADB: ending/rejecting call")
+        _ = runAdb(["-s", serial, "shell", "input", "keyevent", "6"])
+    }
+
+    static func dial(serial: String, number: String) {
+        log("ADB: dialing \(number)")
+        let encoded = number.replacingOccurrences(of: "#", with: "%23")
+        _ = runAdb(["-s", serial, "shell", "am", "start", "-a", "android.intent.action.CALL", "-d", "tel:\(encoded)"])
+    }
+
+    static func fetchContacts(serial: String) -> [PhoneContact] {
+        let out = runAdb(["-s", serial, "shell", "content", "query",
+                          "--uri", "content://com.android.contacts/data/phones",
+                          "--projection", "display_name:data1"], timeout: 10.0)
+        var seen = Set<String>()
+        var result: [PhoneContact] = []
+        for line in out.split(separator: "\n") {
+            let s = String(line)
+            guard let nameRange = s.range(of: "display_name="),
+                  let dataRange = s.range(of: ", data1=", range: nameRange.upperBound..<s.endIndex) else { continue }
+            let name = String(s[nameRange.upperBound..<dataRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let number = String(s[dataRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !number.isEmpty, number != "NULL" else { continue }
+            let displayName = (name.isEmpty || name == "NULL") ? number : name
+            let digits = normalizePhoneDigits(number)
+            let dedupeKey = "\(displayName.lowercased())|\(digits.isEmpty ? number : digits)"
+            guard !seen.contains(dedupeKey) else { continue }
+            seen.insert(dedupeKey)
+            result.append(PhoneContact(id: dedupeKey, name: displayName, number: number, digits: digits))
+        }
+        return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    static func fetchRecents(serial: String) -> [RecentCall] {
+        let out = runAdb(["-s", serial, "shell",
+                          "content query --uri content://call_log/calls --projection name:number:type:date --sort 'date DESC'"],
+                         timeout: 8.0)
+        var result: [RecentCall] = []
+        for (idx, line) in out.split(separator: "\n").prefix(50).enumerated() {
+            let s = String(line)
+            guard let rName = s.range(of: "name="),
+                  let rNum = s.range(of: ", number=", range: rName.upperBound..<s.endIndex),
+                  let rType = s.range(of: ", type=", range: rNum.upperBound..<s.endIndex),
+                  let rDate = s.range(of: ", date=", range: rType.upperBound..<s.endIndex) else { continue }
+            let rawName = String(s[rName.upperBound..<rNum.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let number = String(s[rNum.upperBound..<rType.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let typeVal = Int(s[rType.upperBound..<rDate.lowerBound].trimmingCharacters(in: .whitespaces)) ?? 1
+            let ms = Double(s[rDate.upperBound...].trimmingCharacters(in: .whitespaces)) ?? 0
+            guard !number.isEmpty, number != "NULL" else { continue }
+            let name: String? = (rawName.isEmpty || rawName == "NULL") ? nil : rawName
+            result.append(RecentCall(id: "\(idx)-\(number)-\(Int(ms))",
+                                     name: name, number: number, type: typeVal,
+                                     date: Date(timeIntervalSince1970: ms / 1000.0)))
+        }
+        return result
+    }
+
+    static func switchToWifi(completion: @escaping (Bool, String) -> Void) {
+        DispatchQueue.global().async {
+            let st = pollStatus()
+            if st.isWifi, let s = st.serial {
+                let msg = "Already connected over Wi-Fi (\(s))"
+                log(msg)
+                DispatchQueue.main.async { completion(true, msg) }
+                return
+            }
+            let ipOut = runAdb(["-d", "shell", "ip", "-o", "-4", "addr", "show", "wlan0"])
+            let ip = ipOut.split(whereSeparator: { $0.isWhitespace })
+                .first(where: { $0.contains("/") && $0.contains(".") })
+                .map { String($0.split(separator: "/")[0]) }
+            guard let ip = ip, !ip.isEmpty else {
+                let msg = "Plug in USB once with phone on the same Wi-Fi, then click Switch Wi-Fi."
+                log(msg)
+                DispatchQueue.main.async { completion(false, msg) }
+                return
+            }
+            _ = runAdb(["-d", "tcpip", "5555"])
+            Thread.sleep(forTimeInterval: 1.5)
+            let res = runAdb(["connect", "\(ip):5555"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let ok = res.lowercased().contains("connected")
+            log("Wi-Fi ADB (\(ip):5555): \(res)")
+            DispatchQueue.main.async { completion(ok, ok ? "Connected wirelessly to \(ip):5555 — you can unplug the cable!" : res) }
+        }
+    }
+
+    func sync(desired: ActiveStreamMode, serial: String?) {
+        desiredMode = desired
+        guard desired != .none, let serial = serial else {
+            if proc != nil || activeMode != .none {
+                stopProcess()
+                DispatchQueue.main.async { self.onStreamChange?(.none) }
+            }
+            return
+        }
+        if activeMode == desired && activeSerial == serial && proc?.isRunning == true {
+            return
+        }
+        launch(mode: desired, serial: serial)
+    }
+
+    private func launch(mode: ActiveStreamMode, serial: String) {
+        stopProcess()
+        guard let scrcpy = AdbAudioEngine.tool("scrcpy") else {
+            log("scrcpy not found. Install with: brew install scrcpy")
+            return
+        }
+        let source = (mode == .media) ? "playback" : "voice-call-downlink"
+        let buffer = serial.contains(":") ? "120" : "60"
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: scrcpy)
+        p.arguments = ["-s", serial, "--no-video", "--no-window", "--no-control",
+                       "--audio-source=\(source)", "--audio-buffer=\(buffer)"]
+        var env = ProcessInfo.processInfo.environment
+        if let adb = AdbAudioEngine.tool("adb") { env["ADB"] = adb }
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        p.environment = env
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        pipe.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            guard !d.isEmpty, let s = String(data: d, encoding: .utf8) else { return }
+            for line in s.split(separator: "\n") {
+                if line.contains("WARN:") || line.contains("ERROR:") || line.contains("Device:") {
+                    log("scrcpy: \(line)")
+                }
+            }
+        }
+        p.terminationHandler = { [weak self] pr in
+            pipe.fileHandleForReading.readabilityHandler = nil
+            DispatchQueue.main.async {
+                guard let self = self, self.proc === pr else { return }
+                log("Audio stream (\(source)) stopped (exit \(pr.terminationStatus))")
+                self.proc = nil
+                self.activeMode = .none
+                self.activeSerial = nil
+                self.onStreamChange?(.none)
+            }
+        }
+        do {
+            try p.run()
+            proc = p
+            activeMode = mode
+            activeSerial = serial
+            log("Streaming \(mode == .media ? "phone media" : "caller's voice") to Mac [\(serial)]")
+            DispatchQueue.main.async { self.onStreamChange?(mode) }
+        } catch {
+            log("Failed to launch scrcpy: \(error)")
+        }
+    }
+
+    func stop() {
+        desiredMode = .none
+        stopProcess()
+        DispatchQueue.main.async { self.onStreamChange?(.none) }
+    }
+
+    private func stopProcess() {
+        if let p = proc, p.isRunning { p.terminate() }
+        proc = nil
+        activeMode = .none
+        activeSerial = nil
+    }
+}
+
+// MARK: - Unified Reactive App State
+
+@MainActor
+final class AppState: ObservableObject {
+    static let shared = AppState()
+
+    let audio = AdbAudioEngine()
+
+    // User toggles — BOTH can stay ON at the same time!
+    @Published var mediaEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(mediaEnabled, forKey: "mediaEnabled")
+            reconcileAudio()
+        }
+    }
+    @Published var callVoiceEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(callVoiceEnabled, forKey: "callVoiceEnabled")
+            reconcileAudio()
+        }
+    }
+    @Published var quietPhoneDuringCalls: Bool {
+        didSet {
+            UserDefaults.standard.set(quietPhoneDuringCalls, forKey: "quietPhoneDuringCalls")
+            if !quietPhoneDuringCalls { restorePhoneCallVolume() }
+        }
+    }
+
+    // Live connection status
+    @Published var adbStatus = AdbStatus()
+    @Published var phoneFriendlyName: String?
+
+    // Live audio stream status
+    @Published var activeStream: ActiveStreamMode = .none
+
+    // Live call state
+    @Published var isRinging = false
+    @Published var isInCall = false
+    @Published var callerLabel: String = "Unknown Caller"
+    @Published var callerSubLabel: String? = nil
+    @Published var callStartedAt: Date?
+    @Published var callElapsed: Int = 0
+
+    // Synced Contacts & Recents from Android
+    @Published var contacts: [PhoneContact] = []
+    @Published var recents: [RecentCall] = []
+    @Published var isSyncingContacts = false
+    private var lastSyncedSerial: String?
+
+    // Phone call volume save/restore so phone doesn't blast alongside Mac
+    private var savedCallVolume: Int?
+    private var savedCallVolumeSerial: String?
+
+    // Ringtone preference
+    static let ringtoneDir = "/System/Library/PrivateFrameworks/ToneLibrary.framework/Versions/A/Resources/Ringtones"
+    static let availableRingtones: [(name: String, file: String)] = {
+        let candidates: [(String, String)] = [
+            ("Reflection", "Reflection.m4r"),
+            ("Opening", "Opening.m4r"),
+            ("Radial", "Radial-EncoreInfinitum.m4r"),
+            ("Arpeggio", "Arpeggio-EncoreInfinitum.m4r"),
+            ("Marimba", "Marimba.m4r"),
+            ("Silk", "Silk.m4r"),
+            ("Daybreak", "Daybreak-EncoreInfinitum.m4r"),
+            ("Apex", "Apex.m4r"),
+            ("Beacon", "Beacon.m4r"),
+            ("Chimes", "Chimes.m4r"),
+            ("Harp", "Harp.m4r"),
+            ("Old Phone", "Old Phone.m4r")
+        ]
+        let existing = candidates.filter { FileManager.default.fileExists(atPath: "\(ringtoneDir)/\($0.1)") }
+        return existing.isEmpty ? [("System Default", "")] : existing
+    }()
+
+    @Published var selectedRingtone: String {
+        didSet { UserDefaults.standard.set(selectedRingtone, forKey: "selectedRingtone") }
+    }
+    @Published var isPreviewingRingtone = false
+
+    // Feedback banner inside popover
+    @Published var toastMessage: String?
+    @Published var isSwitchingWifi = false
+
+    private var pollTimer: Timer?
+    private var tickTimer: Timer?
+    private var ringtonePlayer: AVAudioPlayer?
+    private var pollInFlight = false
+    private var isSimulatingCall = false
+
+    var onCallBannerUpdate: (() -> Void)?
+    var onStatusBarUpdate: (() -> Void)?
+
+    var isAnyConnected: Bool { adbStatus.isConnected }
+
+    var displayPhoneName: String {
+        if let n = phoneFriendlyName, !n.isEmpty { return n }
+        if let m = adbStatus.model, !m.isEmpty { return m }
+        return "Android Phone"
+    }
+
+    var connectionSummary: String {
+        guard adbStatus.isConnected else { return "Disconnected" }
+        return adbStatus.isWifi ? "Connected over Wi-Fi" : "Connected over USB"
+    }
+
+    private init() {
+        let defs = UserDefaults.standard
+        if defs.object(forKey: "mediaEnabled") == nil { defs.set(true, forKey: "mediaEnabled") }
+        if defs.object(forKey: "callVoiceEnabled") == nil { defs.set(true, forKey: "callVoiceEnabled") }
+        if defs.object(forKey: "quietPhoneDuringCalls") == nil { defs.set(true, forKey: "quietPhoneDuringCalls") }
+
+        self.mediaEnabled = defs.bool(forKey: "mediaEnabled")
+        self.callVoiceEnabled = defs.bool(forKey: "callVoiceEnabled")
+        self.quietPhoneDuringCalls = defs.bool(forKey: "quietPhoneDuringCalls")
+
+        let savedTone = defs.string(forKey: "selectedRingtone")
+        let defaultTone = AppState.availableRingtones.first?.file ?? ""
+        self.selectedRingtone = (savedTone != nil && AppState.availableRingtones.contains(where: { $0.file == savedTone }))
+            ? savedTone! : defaultTone
+
+        audio.onStreamChange = { [weak self] mode in
+            Task { @MainActor in
+                self?.activeStream = mode
+                self?.onStatusBarUpdate?()
+            }
+        }
+    }
+
+    func start() {
+        startPolling()
+    }
+
+    func shutdown() {
+        pollTimer?.invalidate()
+        tickTimer?.invalidate()
+        stopRingtone()
+        restorePhoneCallVolume()
+        audio.stop()
+    }
+
+    func switchToWifi() {
+        guard !isSwitchingWifi else { return }
+        isSwitchingWifi = true
+        AdbAudioEngine.switchToWifi { [weak self] _, msg in
+            Task { @MainActor in
+                self?.isSwitchingWifi = false
+                self?.showToast(msg)
+                self?.pollAdbOnce()
+            }
+        }
+    }
+
+    func showToast(_ msg: String) {
+        toastMessage = msg
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
+            if self?.toastMessage == msg { self?.toastMessage = nil }
+        }
+    }
+
+    // MARK: Call Actions
+
+    func answerCall() {
+        if isSimulatingCall {
+            isRinging = false
+            isInCall = true
+            callStartedAt = Date()
+            stopRingtone()
+            onCallBannerUpdate?()
+            onStatusBarUpdate?()
+            return
+        }
+        if let s = adbStatus.serial {
+            DispatchQueue.global().async { AdbAudioEngine.answerCall(serial: s) }
+        }
+        stopRingtone()
+        showToast("Answering call…")
+    }
+
+    func declineOrHangUp() {
+        if isSimulatingCall {
+            isSimulatingCall = false
+            isRinging = false
+            isInCall = false
+            callStartedAt = nil
+            stopRingtone()
+            onCallBannerUpdate?()
+            onStatusBarUpdate?()
+            return
+        }
+        if let s = adbStatus.serial {
+            DispatchQueue.global().async { AdbAudioEngine.endCall(serial: s) }
+        }
+        stopRingtone()
+        restorePhoneCallVolume()
+        showToast(isRinging ? "Declining call…" : "Ending call…")
+    }
+
+    func dial(_ raw: String, displayName: String? = nil) {
+        let cleaned = raw.filter { "+0123456789*#".contains($0) }
+        guard !cleaned.isEmpty else { return }
+        if let dn = displayName, !dn.isEmpty {
+            callerLabel = dn
+            callerSubLabel = cleaned
+        } else {
+            let resolved = resolveContact(for: cleaned)
+            callerLabel = resolved?.name ?? cleaned
+            callerSubLabel = resolved != nil ? cleaned : nil
+        }
+        if let s = adbStatus.serial {
+            DispatchQueue.global().async { AdbAudioEngine.dial(serial: s, number: cleaned) }
+        } else {
+            showToast("Phone not connected")
+            return
+        }
+        showToast("Calling \(callerLabel)…")
+    }
+
+    func resolveContact(for number: String) -> PhoneContact? {
+        let digits = normalizePhoneDigits(number)
+        guard digits.count >= 7 else { return nil }
+        return contacts.first(where: { !$0.digits.isEmpty && $0.digits == digits })
+    }
+
+    func syncPhoneDirectory(force: Bool = false) {
+        guard let serial = adbStatus.serial else { return }
+        if !force && lastSyncedSerial == serial && !contacts.isEmpty { return }
+        guard !isSyncingContacts else { return }
+        isSyncingContacts = true
+        lastSyncedSerial = serial
+        DispatchQueue.global(qos: .userInitiated).async {
+            let devName = AdbAudioEngine.fetchDeviceName(serial: serial)
+            let c = AdbAudioEngine.fetchContacts(serial: serial)
+            let r = AdbAudioEngine.fetchRecents(serial: serial)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if let dn = devName { self.phoneFriendlyName = dn }
+                self.contacts = c
+                self.recents = r
+                self.isSyncingContacts = false
+                log("Synced \(c.count) contacts and \(r.count) recent calls from \(self.displayPhoneName)")
+            }
+        }
+    }
+
+    func previewIncomingCall() {
+        isSimulatingCall = true
+        callerLabel = "Demo Caller"
+        callerSubLabel = "+1 (555) 019-2834"
+        isRinging = true
+        isInCall = false
+        callStartedAt = nil
+        startRingtone()
+        onCallBannerUpdate?()
+        onStatusBarUpdate?()
+    }
+
+    // MARK: Phone Call Volume Management (prevents double audio on phone + Mac)
+
+    private func lowerPhoneCallVolumeIfNeeded(serial: String) {
+        guard quietPhoneDuringCalls, savedCallVolume == nil else { return }
+        savedCallVolumeSerial = serial
+        DispatchQueue.global(qos: .userInitiated).async {
+            let current = AdbAudioEngine.getVoiceCallVolume(serial: serial) ?? 5
+            AdbAudioEngine.setVoiceCallVolume(serial: serial, level: 1)
+            DispatchQueue.main.async { [weak self] in
+                self?.savedCallVolume = current
+                log("Lowered phone earpiece volume (\(current) -> 1) so call plays on Mac only")
+            }
+        }
+    }
+
+    private func restorePhoneCallVolume() {
+        guard let vol = savedCallVolume, let serial = savedCallVolumeSerial ?? adbStatus.serial else { return }
+        savedCallVolume = nil
+        savedCallVolumeSerial = nil
+        DispatchQueue.global(qos: .utility).async {
+            AdbAudioEngine.setVoiceCallVolume(serial: serial, level: vol)
+            log("Restored phone earpiece volume to \(vol)")
+        }
+    }
+
+    // MARK: Polling & State
+
+    private func startPolling() {
+        pollAdbOnce()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.pollAdbOnce() }
+        }
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self else { return }
+                if self.isInCall, let started = self.callStartedAt {
+                    self.callElapsed = max(0, Int(Date().timeIntervalSince(started)))
+                } else {
+                    self.callElapsed = 0
+                }
+            }
+        }
+    }
+
+    private func pollAdbOnce() {
+        guard !pollInFlight else { return }
+        pollInFlight = true
+        DispatchQueue.global(qos: .utility).async {
+            let st = AdbAudioEngine.pollStatus()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.pollInFlight = false
+                let changed = (st != self.adbStatus)
+                self.adbStatus = st
+                self.updateCallState()
+                self.reconcileAudio()
+                if st.isConnected && self.contacts.isEmpty && !self.isSyncingContacts {
+                    self.syncPhoneDirectory()
+                }
+                if changed { self.onStatusBarUpdate?() }
+            }
+        }
+    }
+
+    private func updateCallState() {
+        if isSimulatingCall { return }
+
+        let nowRinging = (adbStatus.callState == 1)
+        let nowInCall = (adbStatus.callState == 2)
+
+        if let n = adbStatus.incomingNumber, !n.isEmpty {
+            if let match = resolveContact(for: n) {
+                callerLabel = match.name
+                callerSubLabel = n
+            } else {
+                callerLabel = n
+                callerSubLabel = nil
+            }
+        } else if !nowRinging && !nowInCall {
+            callerLabel = "Unknown Caller"
+            callerSubLabel = nil
+        }
+
+        let wasRinging = isRinging
+        let wasInCall = isInCall
+
+        isRinging = nowRinging && !nowInCall
+        isInCall = nowInCall
+
+        if (wasInCall || wasRinging) && !isInCall && !isRinging {
+            restorePhoneCallVolume()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.syncPhoneDirectory(force: true)
+            }
+        }
+
+        if isInCall && !wasInCall {
+            log("Call state: IN CALL (\(callerLabel))")
+            callStartedAt = Date()
+            callElapsed = 0
+        } else if !isInCall {
+            callStartedAt = nil
+            callElapsed = 0
+        }
+
+        if isRinging && !wasRinging {
+            log("Call state: INCOMING RINGING (\(callerLabel))")
+            startRingtone()
+        } else if !isRinging && wasRinging {
+            stopRingtone()
+        }
+
+        if isRinging != wasRinging || isInCall != wasInCall {
+            onCallBannerUpdate?()
+            onStatusBarUpdate?()
+        }
+    }
+
+    private func reconcileAudio() {
+        guard let serial = adbStatus.serial else {
+            audio.sync(desired: .none, serial: nil)
+            return
+        }
+        let desired: ActiveStreamMode
+        if (isInCall || isRinging) && callVoiceEnabled {
+            desired = .callVoice
+            lowerPhoneCallVolumeIfNeeded(serial: serial)
+        } else if mediaEnabled {
+            desired = .media
+            restorePhoneCallVolume()
+        } else {
+            desired = .none
+            restorePhoneCallVolume()
+        }
+        audio.sync(desired: desired, serial: serial)
+    }
+
+    // MARK: Ringtones
+
+    func toggleRingtonePreview() {
+        if isPreviewingRingtone {
+            stopRingtone()
+        } else {
+            isPreviewingRingtone = true
+            playRingtoneFile(loop: false)
+        }
+    }
+
+    private func startRingtone() {
+        isPreviewingRingtone = false
+        playRingtoneFile(loop: true)
+    }
+
+    private func playRingtoneFile(loop: Bool) {
+        ringtonePlayer?.stop()
+        ringtonePlayer = nil
+        let path = "\(AppState.ringtoneDir)/\(selectedRingtone)"
+        let url = URL(fileURLWithPath: path)
+        if !selectedRingtone.isEmpty,
+           FileManager.default.fileExists(atPath: path),
+           let player = try? AVAudioPlayer(contentsOf: url) {
+            player.numberOfLoops = loop ? -1 : 0
+            player.volume = 0.85
+            player.prepareToPlay()
+            player.play()
+            ringtonePlayer = player
+            if !loop {
+                let dur = max(1.0, player.duration)
+                DispatchQueue.main.asyncAfter(deadline: .now() + dur) { [weak self] in
+                    if self?.isPreviewingRingtone == true { self?.isPreviewingRingtone = false }
+                }
+            }
+        } else {
+            NSSound(named: "Ping")?.play()
+        }
+    }
+
+    private func stopRingtone() {
+        ringtonePlayer?.stop()
+        ringtonePlayer = nil
+        isPreviewingRingtone = false
+    }
+}

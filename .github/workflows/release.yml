@@ -1,0 +1,66 @@
+name: Build & Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            RAW="${{ github.event.inputs.version }}"
+          else
+            RAW="${GITHUB_REF_NAME}"
+          fi
+          CLEAN="${RAW#v}"
+          echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Universal Binary, DMG, and ZIP
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          chmod +x build.sh
+          ./build.sh --universal --dmg
+          lipo -info build/PhoneHeadset.app/Contents/MacOS/PhoneHeadset
+          ls -lh build/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Phone Headset ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## Phone Headset ${{ steps.ver.outputs.tag }} (macOS Universal)
+
+            Runs natively on **Apple Silicon (M1/M2/M3/M4)** and **Intel Macs** (macOS 13+).
+
+            ### Install
+            1. Download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** below and drag **PhoneHeadset** into **Applications**.
+            2. Install the helper tools once in Terminal:
+               ```bash
+               brew install scrcpy android-platform-tools
+               ```
+            3. On first launch, if macOS says the app is from an unidentified developer, right-click **PhoneHeadset** → **Open** (or allow it in **System Settings → Privacy & Security**).
+          files: |
+            build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg
+            build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip
+            build/checksums.txt

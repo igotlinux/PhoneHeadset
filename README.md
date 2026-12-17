@@ -36,7 +36,7 @@ A lightweight, native macOS menu-bar Phone app for Android. Stream your Android 
 
 1. **Clone & build:**
    ```bash
-   git clone https://github.com/shingareom/PhoneHeadset.git
+   git clone https://github.com/igotlinux/PhoneHeadset.git
    cd PhoneHeadset
    ./build.sh
    open build/PhoneHeadset.app

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://igotlinux.github.io/PhoneHeadset/sitemap.xml

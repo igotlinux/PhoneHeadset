@@ -20,6 +20,25 @@ const REPO_URL = 'https://github.com/igotlinux/PhoneHeadset';
 const RELEASE_URL = `${REPO_URL}/releases/latest`;
 const VIDEO_URL = 'https://meez.design/web/media/ext/a9e8d581015638ec.mp4';
 
+const FAQS = [
+  {
+    q: 'Can I answer Android phone calls on my MacBook?',
+    a: 'Yes. Phone Headset pops up a floating incoming call banner in the top-right corner of your MacBook with the caller’s name from your synced Android contacts, plays a built-in Mac ringtone, lets you Answer or Decline with one click, and streams the caller’s voice straight to your Mac speakers.',
+  },
+  {
+    q: 'Does Phone Headset work wirelessly without a USB cable?',
+    a: 'Yes. After a quick one-time setup, Phone Headset automatically discovers your Android phone on the same Wi-Fi network so you can unplug the cable and stream music, sync contacts, dial numbers, and manage calls wirelessly.',
+  },
+  {
+    q: 'Can I use my MacBook microphone for Android cellular calls?',
+    a: 'You hear the caller clearly on your MacBook speakers while your Android earpiece automatically lowers to minimum, and you speak into your Android phone’s microphone nearby. Both macOS and unrooted Android restrict injecting an external Mac microphone into cellular calls over Wi-Fi or built-in Bluetooth.',
+  },
+  {
+    q: 'Is Phone Headset free and private?',
+    a: 'Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your MacBook and Android phone over your own Wi-Fi or USB connection—no accounts and no cloud servers.',
+  },
+];
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [techOpen, setTechOpen] = useState(false);
@@ -429,6 +448,22 @@ cd PhoneHeadset
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
+      </section>
+
+      {/* === FAQ (MATCHES STRUCTURED DATA) === */}
+      <section className="section" id="faq">
+        <div className="section-inner">
+          <div className="section-kicker">Questions</div>
+          <h2 className="section-title">Using Android calls on MacBook — FAQ.</h2>
+          <div className="faq-grid">
+            {FAQS.map((item) => (
+              <div className="faq-card" key={item.q}>
+                <h3>{item.q}</h3>
+                <p>{item.a}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

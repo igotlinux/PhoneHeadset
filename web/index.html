@@ -3,17 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Phone Headset — Your Android, Right on Mac</title>
+    <title>Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook</title>
     <meta
       name="description"
-      content="Stream Android music and call audio to your Mac wirelessly, browse contacts, dial from your menu bar, and answer incoming calls from a floating Mac popup."
+      content="Free, open-source macOS app to answer Android phone calls on your MacBook, sync Android contacts, dial from the menu bar, and stream phone music and call audio to Mac speakers wirelessly over Wi-Fi."
     />
+    <meta
+      name="keywords"
+      content="Android calls on MacBook, answer Android phone calls on Mac, Android Phone Link for Mac, stream Android audio to Mac, MacBook Android headset, Android contacts on Mac, macOS Android dialer"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="canonical" href="https://igotlinux.github.io/PhoneHeadset/" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Phone Headset" />
+    <meta property="og:url" content="https://igotlinux.github.io/PhoneHeadset/" />
+    <meta property="og:title" content="Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook" />
+    <meta
+      property="og:description"
+      content="Free macOS menu-bar app for Android. Answer incoming calls from a floating Mac popup, browse contacts, dial numbers, and stream media &amp; call audio wirelessly."
+    />
+    <meta property="og:image" content="https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook" />
+    <meta
+      name="twitter:description"
+      content="Answer Android phone calls on your MacBook, sync contacts, and stream phone audio to Mac speakers wirelessly over Wi-Fi."
+    />
+    <meta name="twitter:image" content="https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
       rel="stylesheet"
     />
+
+    <!-- Structured Data: SoftwareApplication + FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Phone Headset",
+            "operatingSystem": "macOS 13+",
+            "applicationCategory": "UtilitiesApplication",
+            "softwareVersion": "1.1.1",
+            "url": "https://igotlinux.github.io/PhoneHeadset/",
+            "downloadUrl": "https://github.com/igotlinux/PhoneHeadset/releases/latest",
+            "screenshot": "https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png",
+            "description": "Native macOS menu-bar Phone app for Android. Answer Android phone calls on your MacBook, sync contacts and recents, dial with a keypad or Siri Shortcuts, and stream music and call audio wirelessly over Wi-Fi.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Can I answer Android phone calls on my MacBook?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Phone Headset shows a floating incoming call popup on your MacBook with the caller's name from your Android contacts, plays a Mac ringtone, lets you Answer or Decline with one click, and streams the caller's voice to your Mac speakers."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Phone Headset work wirelessly without a USB cable?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. After a quick one-time setup, Phone Headset automatically discovers your Android phone on the same Wi-Fi network so you can unplug the cable and stream audio, sync contacts, and manage calls wirelessly."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I use my MacBook microphone for Android cellular calls?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "You hear the caller clearly on your MacBook speakers while your Android earpiece automatically lowers to minimum, and you speak into your Android phone's microphone nearby. Both macOS and unrooted Android restrict routing an external Mac microphone into cellular calls over Wi-Fi or built-in Bluetooth."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Phone Headset free and private?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your Mac and Android over your own Wi-Fi or USB connection—no accounts and no cloud servers."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

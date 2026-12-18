@@ -162,7 +162,7 @@ struct MenuPopoverView: View {
                 .stroke(Theme.borderStrong, lineWidth: 1)
         )
         .environment(\.colorScheme, .light)
-        .onChange(of: state.pendingSearchQuery) { _, newVal in
+        .onReceive(state.$pendingSearchQuery) { newVal in
             if let q = newVal, !q.isEmpty {
                 tab = .contacts
                 searchText = q

@@ -94,6 +94,13 @@ struct MenuPopoverView: View {
         )
         .shadow(color: Color.black.opacity(0.32), radius: 16, x: 0, y: 8)
         .padding(8)
+        .onChange(of: state.pendingSearchQuery) { _, newVal in
+            if let q = newVal, !q.isEmpty {
+                tab = .contacts
+                searchText = q
+                state.pendingSearchQuery = nil
+            }
+        }
     }
 
     // MARK: Header

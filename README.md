@@ -21,6 +21,23 @@ A lightweight, native macOS menu-bar Phone app for Android. Stream your Android 
 - **Floating Incoming & Active Call HUD** — Pops up at the top-right corner of your Mac above all windows when a call comes in, resolves the caller's name from your synced contacts, plays your chosen ringtone, and lets you **Answer**, **Decline**, or **Hang Up** with a live call timer.
 - **Built-in Apple Ringtones** — Uses macOS's built-in ringtones (*Reflection*, *Opening*, *Radial*, *Marimba*, *Silk*, *Old Phone*, etc.) with a live preview button.
 - **Wireless over Wi-Fi** — Plug in USB once to enable wireless ADB, then unplug the cable.
+- **Siri & Apple Shortcuts** — Control calls by voice via `phoneheadset://` URLs with fuzzy contact matching.
+
+## Siri & Apple Shortcuts
+
+Phone Headset registers the `phoneheadset://` URL scheme so you can trigger calls from **Siri** or **Shortcuts**:
+
+| URL | Action |
+|---|---|
+| `phoneheadset://call?q=Maya` | Fuzzy-matches contact name (or dials a number) on your Android |
+| `phoneheadset://answer` | Answers an incoming call |
+| `phoneheadset://hangup` | Declines or hangs up the current call |
+| `phoneheadset://media?on=1` | Turns phone media streaming on (`on=0` for off) |
+
+**2-step Siri setup ("Hey Siri, Call on Android"):**
+1. Open the macOS **Shortcuts** app and create a shortcut named **Call on Android**.
+2. Add **Ask for Text** (*"Who do you want to call?"*), then add **Open URLs** → `phoneheadset://call?q=[Provided Input]`.
+3. Say **"Hey Siri, Call on Android"**!
 
 ## Requirements
 

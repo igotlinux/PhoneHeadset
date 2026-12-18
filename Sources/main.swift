@@ -32,10 +32,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.callHUD.update(state: self.state)
         }
+        state.onOpenPanel = { [weak self] in
+            guard let self = self, let btn = self.statusItem.button else { return }
+            self.menuPanel.show(relativeTo: btn)
+        }
         AppLog.shared.onLine = { [weak self] line in self?.logWindow?.append(line) }
 
         state.start()
         refreshStatusIcon()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            state.handleURL(url)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

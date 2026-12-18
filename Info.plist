@@ -8,10 +8,20 @@
     <key>CFBundleExecutable</key><string>PhoneHeadset</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>1.0.1</string>
+    <key>CFBundleShortVersionString</key><string>1.0.2</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>com.phoneheadset.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>phoneheadset</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

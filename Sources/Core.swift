@@ -527,15 +527,18 @@ final class AppState: ObservableObject {
     // Feedback banner inside popover
     @Published var toastMessage: String?
     @Published var isSwitchingWifi = false
+    @Published var pendingSearchQuery: String?
 
     private var pollTimer: Timer?
     private var tickTimer: Timer?
     private var ringtonePlayer: AVAudioPlayer?
     private var pollInFlight = false
     private var isSimulatingCall = false
+    private var queuedCallQuery: String?
 
     var onCallBannerUpdate: (() -> Void)?
     var onStatusBarUpdate: (() -> Void)?
+    var onOpenPanel: (() -> Void)?
 
     var isAnyConnected: Bool { adbStatus.isConnected }
 
@@ -746,6 +749,10 @@ final class AppState: ObservableObject {
                 self.recents = r
                 self.isSyncingContacts = false
                 log("Synced \(c.count) contacts and \(r.count) recent calls from \(self.displayPhoneName)")
+                if let q = self.queuedCallQuery {
+                    self.queuedCallQuery = nil
+                    self.callByNameOrNumber(q)
+                }
             }
         }
     }
@@ -760,6 +767,129 @@ final class AppState: ObservableObject {
         startRingtone()
         onCallBannerUpdate?()
         onStatusBarUpdate?()
+    }
+
+    // MARK: Siri / Shortcuts URL Handling (phoneheadset://)
+
+    func handleURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "phoneheadset" else { return }
+        let host = (url.host ?? "").lowercased()
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let items = comps?.queryItems ?? []
+        let param: (String) -> String? = { key in
+            items.first(where: { $0.name.lowercased() == key })?.value
+        }
+        log("URL command: \(url.absoluteString)")
+
+        switch host {
+        case "call", "dial":
+            let raw = param("q") ?? param("name") ?? param("number") ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !query.isEmpty else {
+                onOpenPanel?()
+                return
+            }
+            callByNameOrNumber(query)
+
+        case "answer", "accept":
+            answerCall()
+
+        case "hangup", "decline", "end":
+            declineOrHangUp()
+
+        case "media":
+            if let v = param("on")?.lowercased() {
+                mediaEnabled = (v == "1" || v == "true" || v == "yes" || v == "on")
+            } else {
+                mediaEnabled.toggle()
+            }
+            showToast("Phone media on Mac: \(mediaEnabled ? "ON" : "OFF")")
+
+        default:
+            onOpenPanel?()
+        }
+    }
+
+    func callByNameOrNumber(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        // If it looks like a phone number (digits/+/spaces/dashes), dial directly
+        let digitsOnly = trimmed.filter { $0.isNumber }
+        let lettersOnly = trimmed.filter { $0.isLetter }
+        if digitsOnly.count >= 3 && lettersOnly.isEmpty {
+            dial(trimmed)
+            return
+        }
+
+        // If contacts haven't synced yet, queue and sync now
+        if contacts.isEmpty && adbStatus.isConnected {
+            queuedCallQuery = trimmed
+            syncPhoneDirectory(force: true)
+            showToast("Loading contacts to call \(trimmed)…")
+            return
+        }
+
+        if let best = bestContactMatch(for: trimmed) {
+            log("Siri/URL matched '\(trimmed)' -> \(best.name) (\(best.number))")
+            dial(best.number, displayName: best.name)
+        } else {
+            log("Siri/URL: no contact matched '\(trimmed)'")
+            pendingSearchQuery = trimmed
+            showToast("No contact matched \"\(trimmed)\"")
+            onOpenPanel?()
+        }
+    }
+
+    private func bestContactMatch(for query: String) -> PhoneContact? {
+        let q = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return nil }
+
+        // 1. Exact full name
+        if let exact = contacts.first(where: { $0.name.lowercased() == q }) { return exact }
+        // 2. Starts with query (prefer shortest name, e.g. "Maya" -> "Maya Patel" over "Maya Work Backup")
+        let prefixes = contacts.filter { $0.name.lowercased().hasPrefix(q) }
+        if let best = prefixes.min(by: { $0.name.count < $1.name.count }) { return best }
+        // 3. Any word starts with query or substring match
+        let contains = contacts.filter { $0.name.lowercased().contains(q) }
+        if let best = contains.min(by: { $0.name.count < $1.name.count }) { return best }
+
+        // 4. Fuzzy Levenshtein match against full name or first word (handles Siri dictation typos)
+        var bestMatch: (contact: PhoneContact, score: Double)?
+        for c in contacts {
+            let full = c.name.lowercased()
+            let words = full.split(separator: " ").map(String.init)
+            let targets = [full] + words
+            for t in targets where t.count >= 2 {
+                let dist = levenshtein(q, t)
+                let maxLen = max(q.count, t.count)
+                let ratio = Double(dist) / Double(maxLen)
+                // Allow up to ~40% edit distance (e.g. "drew" -> "dhruv", "maya" -> "maia")
+                if ratio <= 0.42 {
+                    if bestMatch == nil || ratio < bestMatch!.score {
+                        bestMatch = (c, ratio)
+                    }
+                }
+            }
+        }
+        return bestMatch?.contact
+    }
+
+    private func levenshtein(_ a: String, _ b: String) -> Int {
+        let s = Array(a), t = Array(b)
+        if s.isEmpty { return t.count }
+        if t.isEmpty { return s.count }
+        var prev = Array(0...t.count)
+        var curr = Array(repeating: 0, count: t.count + 1)
+        for (i, sc) in s.enumerated() {
+            curr[0] = i + 1
+            for (j, tc) in t.enumerated() {
+                let cost = (sc == tc) ? 0 : 1
+                curr[j + 1] = min(prev[j + 1] + 1, curr[j] + 1, prev[j] + cost)
+            }
+            swap(&prev, &curr)
+        }
+        return prev[t.count]
     }
 
     // MARK: Phone Call Volume Management (prevents double audio on phone + Mac)

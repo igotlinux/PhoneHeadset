@@ -78,6 +78,16 @@ func normalizePhoneDigits(_ s: String) -> String {
     return d.count > 10 ? String(d.suffix(10)) : d
 }
 
+struct DiscoveredDevice: Identifiable, Equatable {
+    enum Transport: Equatable { case wifi, usb, mdns }
+    var id: String { address }
+    let address: String
+    let label: String
+    let transport: Transport
+    let isConnected: Bool
+    let isOffline: Bool
+}
+
 struct AdbStatus: Equatable {
     var serial: String?
     var isWifi: Bool = false
@@ -141,28 +151,84 @@ final class AdbAudioEngine {
         return String(data: outputData, encoding: .utf8) ?? ""
     }
 
-    static func pollStatus() -> AdbStatus {
-        let out = runAdb(["devices", "-l"], timeout: 3.0)
-        var wifiDev: (String, String?)?
-        var usbDev: (String, String?)?
+    static func discoverDevices() -> [DiscoveredDevice] {
+        var byAddr: [String: DiscoveredDevice] = [:]
 
-        for line in out.split(separator: "\n").dropFirst() {
+        // 1. Currently known ADB devices (USB & Wi-Fi)
+        let devOut = runAdb(["devices", "-l"], timeout: 3.0)
+        for line in devOut.split(separator: "\n").dropFirst() {
             let parts = line.split(whereSeparator: { $0.isWhitespace })
-            guard parts.count >= 2, parts[1] == "device" else { continue }
+            guard parts.count >= 2 else { continue }
             let serial = String(parts[0])
-            let model = parts.first(where: { $0.hasPrefix("model:") }).map { String($0.dropFirst(6)) }
-            if serial.contains(":") {
-                if wifiDev == nil { wifiDev = (serial, model) }
-            } else {
-                if usbDev == nil { usbDev = (serial, model) }
-            }
+            let state = String(parts[1])
+            let model = parts.first(where: { $0.hasPrefix("model:") }).map { String($0.dropFirst(6)).replacingOccurrences(of: "_", with: " ") }
+            let isWifi = serial.contains(":")
+            let dev = DiscoveredDevice(
+                address: serial,
+                label: model ?? (isWifi ? "Wi-Fi Android" : serial),
+                transport: isWifi ? .wifi : .usb,
+                isConnected: state == "device",
+                isOffline: state == "offline"
+            )
+            byAddr[serial] = dev
         }
 
-        guard let chosen = wifiDev ?? usbDev else { return AdbStatus() }
-        var st = AdbStatus(serial: chosen.0, isWifi: chosen.0.contains(":"), model: chosen.1)
+        // 2. Nearby Android devices advertised over mDNS (Wireless Debugging / tcpip)
+        let mdnsOut = runAdb(["mdns", "services"], timeout: 3.0)
+        for line in mdnsOut.split(separator: "\n").dropFirst() {
+            let parts = line.split(whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 3 else { continue }
+            let serviceName = String(parts[0])
+            let serviceType = String(parts[1])
+            let hostPort = String(parts[2])
+            // Only connectable ADB services (skip pairing-only services)
+            guard serviceType.contains("_adb._tcp") || serviceType.contains("_adb-tls-connect._tcp") else { continue }
+            if let existing = byAddr[hostPort], existing.isConnected { continue }
+            byAddr[hostPort] = DiscoveredDevice(
+                address: hostPort,
+                label: serviceName,
+                transport: .mdns,
+                isConnected: false,
+                isOffline: false
+            )
+        }
+
+        return byAddr.values.sorted { a, b in
+            if a.isConnected != b.isConnected { return a.isConnected }
+            if a.isOffline != b.isOffline { return !a.isOffline }
+            return a.address < b.address
+        }
+    }
+
+    static func connect(address: String) -> (Bool, String) {
+        let target = address.contains(":") ? address : "\(address):5555"
+        let res = runAdb(["connect", target], timeout: 5.0).trimmingCharacters(in: .whitespacesAndNewlines)
+        let ok = res.lowercased().contains("connected") && !res.lowercased().contains("cannot") && !res.lowercased().contains("failed")
+        log("ADB connect \(target): \(res)")
+        return (ok, res.isEmpty ? "No response from \(target)" : res)
+    }
+
+    static func disconnect(address: String) {
+        let res = runAdb(["disconnect", address], timeout: 3.0).trimmingCharacters(in: .whitespacesAndNewlines)
+        log("ADB disconnect \(address): \(res)")
+    }
+
+    static func pollStatus(preferredSerial: String? = nil) -> (AdbStatus, [DiscoveredDevice]) {
+        let devices = discoverDevices()
+        let online = devices.filter { $0.isConnected }
+
+        let chosen: DiscoveredDevice?
+        if let pref = preferredSerial, let match = online.first(where: { $0.address == pref }) {
+            chosen = match
+        } else {
+            chosen = online.first(where: { $0.transport == .wifi }) ?? online.first
+        }
+
+        guard let dev = chosen else { return (AdbStatus(), devices) }
+        var st = AdbStatus(serial: dev.address, isWifi: dev.transport == .wifi, model: dev.label)
 
         let cmd = "dumpsys telephony.registry | grep -E 'mCallState=|mCallIncomingNumber='; dumpsys telecom | grep -E 'state=(RINGING|DIALING|CONNECTING|ACTIVE)'"
-        let tel = runAdb(["-s", chosen.0, "shell", cmd], timeout: 3.0)
+        let tel = runAdb(["-s", dev.address, "shell", cmd], timeout: 3.0)
         var maxState = 0
         var number: String?
         for raw in tel.split(separator: "\n") {
@@ -181,7 +247,7 @@ final class AdbAudioEngine {
         }
         st.callState = maxState
         st.incomingNumber = number
-        return st
+        return (st, devices)
     }
 
     static func fetchDeviceName(serial: String) -> String? {
@@ -268,7 +334,7 @@ final class AdbAudioEngine {
 
     static func switchToWifi(completion: @escaping (Bool, String) -> Void) {
         DispatchQueue.global().async {
-            let st = pollStatus()
+            let (st, _) = pollStatus()
             if st.isWifi, let s = st.serial {
                 let msg = "Already connected over Wi-Fi (\(s))"
                 log(msg)
@@ -402,8 +468,13 @@ final class AppState: ObservableObject {
         }
     }
 
-    // Live connection status
+    // Live connection status & discovered devices
     @Published var adbStatus = AdbStatus()
+    @Published var discoveredDevices: [DiscoveredDevice] = []
+    @Published var selectedSerial: String? {
+        didSet { UserDefaults.standard.set(selectedSerial, forKey: "selectedSerial") }
+    }
+    @Published var connectingAddress: String?
     @Published var phoneFriendlyName: String?
 
     // Live audio stream status
@@ -488,6 +559,7 @@ final class AppState: ObservableObject {
         self.mediaEnabled = defs.bool(forKey: "mediaEnabled")
         self.callVoiceEnabled = defs.bool(forKey: "callVoiceEnabled")
         self.quietPhoneDuringCalls = defs.bool(forKey: "quietPhoneDuringCalls")
+        self.selectedSerial = defs.string(forKey: "selectedSerial")
 
         let savedTone = defs.string(forKey: "selectedRingtone")
         let defaultTone = AppState.availableRingtones.first?.file ?? ""
@@ -512,6 +584,66 @@ final class AppState: ObservableObject {
         stopRingtone()
         restorePhoneCallVolume()
         audio.stop()
+    }
+
+    func connectToDevice(_ dev: DiscoveredDevice) {
+        if dev.isConnected {
+            selectedSerial = dev.address
+            if adbStatus.serial != dev.address {
+                phoneFriendlyName = nil
+                contacts = []
+                recents = []
+                lastSyncedSerial = nil
+            }
+            showToast("Switched to \(dev.label)")
+            pollAdbOnce()
+            return
+        }
+        connectAddress(dev.address, label: dev.label)
+    }
+
+    func connectAddress(_ rawAddress: String, label: String? = nil) {
+        let trimmed = rawAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, connectingAddress == nil else { return }
+        let target = trimmed.contains(":") ? trimmed : "\(trimmed):5555"
+        connectingAddress = target
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (ok, msg) = AdbAudioEngine.connect(address: target)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.connectingAddress = nil
+                if ok {
+                    self.selectedSerial = target
+                    self.phoneFriendlyName = nil
+                    self.contacts = []
+                    self.recents = []
+                    self.lastSyncedSerial = nil
+                    self.showToast("Connected to \(label ?? target)")
+                } else {
+                    self.showToast(msg)
+                }
+                self.pollAdbOnce()
+            }
+        }
+    }
+
+    func disconnectDevice(_ dev: DiscoveredDevice) {
+        if adbStatus.serial == dev.address {
+            audio.stop()
+            restorePhoneCallVolume()
+        }
+        if selectedSerial == dev.address { selectedSerial = nil }
+        DispatchQueue.global(qos: .userInitiated).async {
+            AdbAudioEngine.disconnect(address: dev.address)
+            DispatchQueue.main.async { [weak self] in
+                self?.showToast("Disconnected \(dev.address)")
+                self?.pollAdbOnce()
+            }
+        }
+    }
+
+    func refreshDevices() {
+        pollAdbOnce()
     }
 
     func switchToWifi() {
@@ -677,13 +809,22 @@ final class AppState: ObservableObject {
     private func pollAdbOnce() {
         guard !pollInFlight else { return }
         pollInFlight = true
+        let pref = selectedSerial
         DispatchQueue.global(qos: .utility).async {
-            let st = AdbAudioEngine.pollStatus()
+            let (st, devices) = AdbAudioEngine.pollStatus(preferredSerial: pref)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.pollInFlight = false
                 let changed = (st != self.adbStatus)
+                if devices != self.discoveredDevices { self.discoveredDevices = devices }
+                let serialChanged = (st.serial != self.adbStatus.serial)
                 self.adbStatus = st
+                if serialChanged {
+                    self.phoneFriendlyName = nil
+                    self.contacts = []
+                    self.recents = []
+                    self.lastSyncedSerial = nil
+                }
                 self.updateCallState()
                 self.reconcileAudio()
                 if st.isConnected && self.contacts.isEmpty && !self.isSyncingContacts {

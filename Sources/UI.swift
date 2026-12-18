@@ -34,6 +34,7 @@ struct MenuPopoverView: View {
     @State private var tab: PhoneTab
     @State private var searchText = ""
     @State private var dialText = ""
+    @State private var manualIP = ""
 
     init(state: AppState, initialTab: PhoneTab = .contacts, onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
         self.state = state
@@ -561,30 +562,113 @@ struct MenuPopoverView: View {
                 .background(Color(NSColor.controlBackgroundColor))
                 .cornerRadius(10)
 
-                Text("CONNECTION")
-                    .font(.caption2.bold())
-                    .foregroundColor(.secondary)
-
                 HStack {
-                    Image(systemName: state.adbStatus.isWifi ? "wifi" : "cable.connector")
-                        .foregroundColor(state.adbStatus.isConnected ? .green : .secondary)
-                        .frame(width: 18)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(state.adbStatus.isConnected
-                             ? (state.adbStatus.isWifi ? "Wi-Fi Connected" : "USB Connected")
-                             : "Phone Disconnected")
-                            .font(.caption.weight(.medium))
-                        Text(state.adbStatus.serial ?? "Connect USB once or join same Wi-Fi")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
+                    Text("DISCOVERED DEVICES")
+                        .font(.caption2.bold())
+                        .foregroundColor(.secondary)
                     Spacer()
-                    if !state.adbStatus.isWifi {
-                        Button(state.isSwitchingWifi ? "…" : "Switch Wi-Fi") {
+                    if state.discoveredDevices.contains(where: { $0.transport == .usb && $0.isConnected }) {
+                        Button(state.isSwitchingWifi ? "…" : "USB → Wi-Fi") {
                             state.switchToWifi()
                         }
-                        .controlSize(.small)
+                        .controlSize(.mini)
                         .disabled(state.isSwitchingWifi)
+                    }
+                    Button(action: { state.refreshDevices() }) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Scan for USB & Wi-Fi devices")
+                }
+
+                VStack(spacing: 6) {
+                    if state.discoveredDevices.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "wifi.slash")
+                                .foregroundColor(.secondary)
+                                .font(.caption)
+                            Text("No phones found yet. Plug in USB or enable Wireless debugging on same Wi-Fi.")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                    } else {
+                        ForEach(state.discoveredDevices) { dev in
+                            let isActive = (state.adbStatus.serial == dev.address && dev.isConnected)
+                            let isBusy = (state.connectingAddress == dev.address)
+                            HStack(spacing: 8) {
+                                Image(systemName: dev.transport == .usb ? "cable.connector" :
+                                        (dev.transport == .mdns ? "antenna.radiowaves.left.and.right" : "wifi"))
+                                    .foregroundColor(isActive ? .green : (dev.isConnected ? .blue : .secondary))
+                                    .frame(width: 16)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 4) {
+                                        Text(isActive ? state.displayPhoneName : dev.label)
+                                            .font(.caption.weight(.medium))
+                                            .lineLimit(1)
+                                        if dev.transport == .mdns {
+                                            Text("Nearby")
+                                                .font(.system(size: 9, weight: .semibold))
+                                                .foregroundColor(.blue)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.blue.opacity(0.15))
+                                                .cornerRadius(4)
+                                        }
+                                    }
+                                    Text(dev.address + (dev.isOffline ? " • offline" : ""))
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                if isActive {
+                                    HStack(spacing: 4) {
+                                        Text("Active")
+                                            .font(.caption2.bold())
+                                            .foregroundColor(.green)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.green.opacity(0.15))
+                                            .cornerRadius(5)
+                                        if dev.transport == .wifi {
+                                            Button(action: { state.disconnectDevice(dev) }) {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .foregroundColor(.secondary)
+                                                    .font(.caption)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Disconnect")
+                                        }
+                                    }
+                                } else {
+                                    Button(isBusy ? "…" : (dev.isConnected ? "Use" : "Connect")) {
+                                        state.connectToDevice(dev)
+                                    }
+                                    .controlSize(.small)
+                                    .disabled(isBusy)
+                                }
+                            }
+                            if dev.id != state.discoveredDevices.last?.id {
+                                Divider()
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 6) {
+                        TextField("IP:port (e.g. 192.168.1.42:5555)", text: $manualIP)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .onSubmit { triggerManualConnect() }
+                        Button(state.connectingAddress != nil ? "…" : "Connect") {
+                            triggerManualConnect()
+                        }
+                        .controlSize(.small)
+                        .disabled(manualIP.trimmingCharacters(in: .whitespaces).isEmpty || state.connectingAddress != nil)
                     }
                 }
                 .padding(10)
@@ -592,6 +676,13 @@ struct MenuPopoverView: View {
                 .cornerRadius(10)
             }
         }
+    }
+
+    private func triggerManualConnect() {
+        let addr = manualIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !addr.isEmpty else { return }
+        state.connectAddress(addr)
+        manualIP = ""
     }
 
     private var mediaSubtitle: String {

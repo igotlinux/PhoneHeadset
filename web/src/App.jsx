@@ -207,6 +207,19 @@ export default function App() {
                   How It Works
                 </button>
               </motion.div>
+
+              <motion.div
+                className="hero-install-bar"
+                initial={{ y: 16, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.8, delay: 1.15, ease: EASE }}
+              >
+                <code>curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash</code>
+                <button className="copy-btn" onClick={copyBrew} aria-label="Copy one-line install command">
+                  {copied ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </motion.div>
             </div>
 
             <div className="footer-tags">

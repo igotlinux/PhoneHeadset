@@ -12,6 +12,11 @@ SHORTCUT_DEST="$HOME/Downloads/Call on Phone.shortcut"
 echo ""
 echo "  Phone Headset — macOS Installer"
 echo "  --------------------------------"
+echo "  This will install:"
+echo "    • PhoneHeadset.app -> /Applications"
+echo "    • scrcpy & adb (via Homebrew, if needed)"
+echo "    • Optional 'Call on Phone' Siri Shortcut"
+echo ""
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "Error: Phone Headset is for macOS only." >&2
@@ -20,7 +25,7 @@ fi
 
 # 1. Ensure Homebrew + helper tools (scrcpy, adb)
 if ! command -v brew >/dev/null 2>&1; then
-  echo "Homebrew is needed to install scrcpy and adb."
+  echo "Homebrew is required to install scrcpy and adb."
   echo "Install Homebrew first, then re-run this command:"
   echo '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
   exit 1
@@ -38,7 +43,7 @@ else
 fi
 
 # 2. Fetch latest release assets from GitHub
-echo "[2/4] Finding latest Phone Headset release..."
+echo "[2/4] Fetching latest Phone Headset release..."
 RELEASE_JSON="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest")"
 ZIP_URL="$(echo "$RELEASE_JSON" | grep -oE 'https://[^"]+PhoneHeadset-[^"]+-macOS\.zip' | head -n 1)"
 SHORTCUT_URL="$(echo "$RELEASE_JSON" | grep -oE 'https://[^"]+Call-on-Phone\.shortcut' | head -n 1 || true)"
@@ -51,7 +56,7 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "[3/4] Downloading & installing PhoneHeadset.app to /Applications..."
+echo "[3/4] Installing PhoneHeadset.app to /Applications..."
 curl -fsSL "$ZIP_URL" -o "$TMP_DIR/PhoneHeadset.zip"
 ditto -xk "$TMP_DIR/PhoneHeadset.zip" "$TMP_DIR/unzipped"
 
@@ -60,22 +65,35 @@ rm -rf "$APP_DEST"
 cp -R "$TMP_DIR/unzipped/PhoneHeadset.app" "$APP_DEST"
 xattr -dr com.apple.quarantine "$APP_DEST" >/dev/null 2>&1 || true
 
-# 3. Download signed Siri Shortcut (optional)
-if [[ -n "$SHORTCUT_URL" ]]; then
-  curl -fsSL "$SHORTCUT_URL" -o "$SHORTCUT_DEST" >/dev/null 2>&1 || true
-fi
-
-# 4. Launch app
+# 3. Launch app
 echo "[4/4] Launching Phone Headset..."
 open "$APP_DEST"
 
-echo ""
-echo "  Installed! Look for the phone icon in your Mac's menu bar."
-echo ""
-echo "  Next steps:"
-echo "    1. Enable USB debugging (or Wireless debugging) on your Android phone."
-echo "    2. Plug in USB once -> open Phone Headset -> Audio tab -> click USB -> Wi-Fi, then unplug."
-if [[ -f "$SHORTCUT_DEST" ]]; then
-  echo "    3. Optional Siri voice dialing: open ~/Downloads/Call on Phone.shortcut to add it."
+# 4. Optional guided Siri Shortcut install (opt-in UX via /dev/tty so curl | bash stays interactive)
+if [[ -n "$SHORTCUT_URL" ]]; then
+  ADD_SIRI="y"
+  if [[ -r /dev/tty ]]; then
+    echo ""
+    printf "  Add the 'Call on Phone' Siri Shortcut now? [Y/n]: " > /dev/tty
+    read -r REPLY < /dev/tty || REPLY=""
+    if [[ "$REPLY" =~ ^[Nn]$ ]]; then
+      ADD_SIRI="n"
+    fi
+  fi
+
+  if [[ "$ADD_SIRI" == "y" ]]; then
+    echo "  Opening 'Call on Phone' in Apple Shortcuts..."
+    curl -fsSL "$SHORTCUT_URL" -o "$SHORTCUT_DEST"
+    open "$SHORTCUT_DEST"
+    echo "  -> Click 'Add Shortcut', then enable once:"
+    echo "     Shortcuts -> Settings -> Advanced -> Allow Running Scripts"
+  else
+    echo "  Skipped Siri Shortcut (you can download it anytime from the website)."
+  fi
 fi
+
+echo ""
+echo "  All set! Look for the phone icon in your Mac's menu bar."
+echo "  Next: enable USB or Wireless debugging on Android, plug in once,"
+echo "        and click Audio -> USB -> Wi-Fi to go completely wireless."
 echo ""

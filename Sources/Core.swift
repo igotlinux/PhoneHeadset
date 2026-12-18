@@ -52,7 +52,7 @@ enum ActiveStreamMode: Equatable {
     case callVoice
 }
 
-struct PhoneContact: Identifiable, Equatable, Hashable {
+struct PhoneContact: Identifiable, Equatable, Hashable, Codable {
     let id: String
     let name: String
     let number: String
@@ -65,12 +65,34 @@ struct PhoneContact: Identifiable, Equatable, Hashable {
     }
 }
 
-struct RecentCall: Identifiable, Equatable {
+struct RecentCall: Identifiable, Equatable, Codable {
     let id: String
     let name: String?
     let number: String
     let type: Int // 1=incoming, 2=outgoing, 3=missed, 5=rejected
     let date: Date
+}
+
+struct CachedDirectory: Codable {
+    let contacts: [PhoneContact]
+    let recents: [RecentCall]
+
+    static var cacheURL: URL {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/PhoneHeadset")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("directory.json")
+    }
+
+    static func save(contacts: [PhoneContact], recents: [RecentCall]) {
+        if let data = try? JSONEncoder().encode(CachedDirectory(contacts: contacts, recents: recents)) {
+            try? data.write(to: cacheURL)
+        }
+    }
+
+    static func load() -> CachedDirectory? {
+        guard let data = try? Data(contentsOf: cacheURL) else { return nil }
+        return try? JSONDecoder().decode(CachedDirectory.self, from: data)
+    }
 }
 
 func normalizePhoneDigits(_ s: String) -> String {
@@ -748,6 +770,7 @@ final class AppState: ObservableObject {
                 self.contacts = c
                 self.recents = r
                 self.isSyncingContacts = false
+                CachedDirectory.save(contacts: c, recents: r)
                 log("Synced \(c.count) contacts and \(r.count) recent calls from \(self.displayPhoneName)")
                 if let q = self.queuedCallQuery {
                     self.queuedCallQuery = nil
@@ -796,11 +819,12 @@ final class AppState: ObservableObject {
         case "call", "dial":
             let raw = param("q") ?? param("name") ?? param("number") ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let exact = (param("exact") == "1" || param("exact")?.lowercased() == "true")
             guard !query.isEmpty else {
                 onOpenPanel?()
                 return
             }
-            callByNameOrNumber(query)
+            callByNameOrNumber(query, exactName: exact)
 
         case "answer", "accept":
             answerCall()
@@ -821,7 +845,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    func callByNameOrNumber(_ query: String) {
+    func callByNameOrNumber(_ query: String, exactName: Bool = false) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -833,74 +857,48 @@ final class AppState: ObservableObject {
             return
         }
 
-        // If contacts haven't synced yet, queue and sync now
-        if contacts.isEmpty && adbStatus.isConnected {
-            queuedCallQuery = trimmed
-            syncPhoneDirectory(force: true)
-            showToast("Loading contacts to call \(trimmed)…")
+        // Exact contact name chosen from Siri's "Which one?" list -> dial directly (prefer most recently called number if duplicates)!
+        if exactName {
+            let exacts = contacts.filter { $0.name.lowercased() == trimmed.lowercased() }
+            if let exact = exacts.first(where: { c in recents.contains(where: { normalizePhoneDigits($0.number) == c.digits }) }) ?? exacts.first {
+                log("Siri/ExactMatch '\(trimmed)' => \(exact.name) (\(exact.number))")
+                dial(exact.number, displayName: exact.name)
+                return
+            }
+        }
+
+        let cleaned = SmartContactMatcher.cleanQuery(trimmed)
+        guard !cleaned.isEmpty else {
+            onOpenPanel?()
             return
         }
 
-        if let best = bestContactMatch(for: trimmed) {
-            log("Siri/URL matched '\(trimmed)' -> \(best.name) (\(best.number))")
+        // If contacts haven't synced yet, queue and sync now
+        if contacts.isEmpty && adbStatus.isConnected {
+            queuedCallQuery = cleaned
+            syncPhoneDirectory(force: true)
+            showToast("Loading contacts to call \(cleaned)…")
+            return
+        }
+
+        switch SmartContactMatcher.resolve(query: cleaned, contacts: contacts, recents: recents) {
+        case .matched(let best, let score):
+            log("Siri/SmartMatch '\(trimmed)' -> '\(cleaned)' => \(best.name) (\(best.number)) [score \(String(format: "%.2f", score))]")
             dial(best.number, displayName: best.name)
-        } else {
-            log("Siri/URL: no contact matched '\(trimmed)'")
-            pendingSearchQuery = trimmed
-            showToast("No contact matched \"\(trimmed)\"")
+
+        case .ambiguous(let candidates):
+            let names = candidates.prefix(3).map(\.name).joined(separator: ", ")
+            log("Siri/SmartMatch '\(trimmed)' ambiguous: \(names)")
+            pendingSearchQuery = cleaned
+            showToast("Multiple matches for \"\(cleaned)\" — pick one")
+            onOpenPanel?()
+
+        case .noMatch:
+            log("Siri/SmartMatch: no contact matched '\(trimmed)' (cleaned: '\(cleaned)')")
+            pendingSearchQuery = cleaned
+            showToast("No contact matched \"\(cleaned)\"")
             onOpenPanel?()
         }
-    }
-
-    private func bestContactMatch(for query: String) -> PhoneContact? {
-        let q = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return nil }
-
-        // 1. Exact full name
-        if let exact = contacts.first(where: { $0.name.lowercased() == q }) { return exact }
-        // 2. Starts with query (prefer shortest name, e.g. "Maya" -> "Maya Patel" over "Maya Work Backup")
-        let prefixes = contacts.filter { $0.name.lowercased().hasPrefix(q) }
-        if let best = prefixes.min(by: { $0.name.count < $1.name.count }) { return best }
-        // 3. Any word starts with query or substring match
-        let contains = contacts.filter { $0.name.lowercased().contains(q) }
-        if let best = contains.min(by: { $0.name.count < $1.name.count }) { return best }
-
-        // 4. Fuzzy Levenshtein match against full name or first word (handles Siri dictation typos)
-        var bestMatch: (contact: PhoneContact, score: Double)?
-        for c in contacts {
-            let full = c.name.lowercased()
-            let words = full.split(separator: " ").map(String.init)
-            let targets = [full] + words
-            for t in targets where t.count >= 2 {
-                let dist = levenshtein(q, t)
-                let maxLen = max(q.count, t.count)
-                let ratio = Double(dist) / Double(maxLen)
-                // Allow up to ~40% edit distance (e.g. "drew" -> "dhruv", "maya" -> "maia")
-                if ratio <= 0.42 {
-                    if bestMatch == nil || ratio < bestMatch!.score {
-                        bestMatch = (c, ratio)
-                    }
-                }
-            }
-        }
-        return bestMatch?.contact
-    }
-
-    private func levenshtein(_ a: String, _ b: String) -> Int {
-        let s = Array(a), t = Array(b)
-        if s.isEmpty { return t.count }
-        if t.isEmpty { return s.count }
-        var prev = Array(0...t.count)
-        var curr = Array(repeating: 0, count: t.count + 1)
-        for (i, sc) in s.enumerated() {
-            curr[0] = i + 1
-            for (j, tc) in t.enumerated() {
-                let cost = (sc == tc) ? 0 : 1
-                curr[j + 1] = min(prev[j + 1] + 1, curr[j] + 1, prev[j] + cost)
-            }
-            swap(&prev, &curr)
-        }
-        return prev[t.count]
     }
 
     // MARK: Phone Call Volume Management (prevents double audio on phone + Mac)
@@ -1093,5 +1091,202 @@ final class AppState: ObservableObject {
         ringtonePlayer?.stop()
         ringtonePlayer = nil
         isPreviewingRingtone = false
+    }
+}
+
+// MARK: - Smart Phonetic & Recents-Weighted Contact Matcher (On-Device, Zero-Dependency)
+
+enum ContactMatchResult {
+    case matched(PhoneContact, Double)
+    case ambiguous([PhoneContact])
+    case noMatch
+}
+
+enum SmartContactMatcher {
+    private static let leadingFillers = [
+        "hey siri", "please", "can you", "could you", "would you",
+        "call", "dial", "ring", "phone", "connect", "to", "my"
+    ]
+    private static let trailingFillers = [
+        "on android", "on phone", "for me", "please", "now"
+    ]
+
+    static func cleanQuery(_ raw: String) -> String {
+        let allowed = raw.lowercased().map { ($0.isLetter || $0.isNumber || $0 == " ") ? $0 : " " }
+        var s = String(allowed).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+
+        var changed = true
+        while changed {
+            changed = false
+            for f in leadingFillers {
+                if s == f { return "" }
+                if s.hasPrefix(f + " ") {
+                    s = String(s.dropFirst(f.count + 1))
+                    changed = true
+                }
+            }
+            for f in trailingFillers {
+                if s.hasSuffix(" " + f) {
+                    s = String(s.dropLast(f.count + 1))
+                    changed = true
+                }
+            }
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Normalizes English & South-Asian spellings to how they sound.
+    static func phoneticKey(_ word: String) -> String {
+        var s = word.lowercased().filter { $0.isLetter }
+        if s.isEmpty { return "" }
+        let pairs: [(String, String)] = [
+            ("ph", "f"), ("gh", "g"), ("kh", "k"), ("dh", "d"), ("bh", "b"),
+            ("th", "t"), ("ch", "c"), ("sh", "s"), ("zh", "s"), ("ck", "k"),
+            ("aa", "a"), ("ah", "a"), ("ee", "i"), ("ea", "i"), ("ei", "i"),
+            ("ie", "i"), ("oo", "u"), ("ou", "u"), ("au", "u"), ("ew", "u"),
+            ("ai", "e"), ("ay", "e"), ("ow", "o")
+        ]
+        for (from, to) in pairs { s = s.replacingOccurrences(of: from, with: to) }
+        s = s.replacingOccurrences(of: "q", with: "k")
+            .replacingOccurrences(of: "c", with: "k")
+            .replacingOccurrences(of: "w", with: "v")
+            .replacingOccurrences(of: "z", with: "s")
+            .replacingOccurrences(of: "y", with: "i")
+            .replacingOccurrences(of: "x", with: "ks")
+
+        // Drop non-initial silent 'h' and collapse consecutive duplicate characters
+        var out = ""
+        var prev: Character?
+        for (idx, ch) in s.enumerated() {
+            if idx > 0 && ch == "h" { continue }
+            if ch == prev { continue }
+            out.append(ch)
+            prev = ch
+        }
+        return out
+    }
+
+    /// Consonant skeleton for stronger phonetic tolerance (e.g. "Saurabh" == "Sorab" -> "srb").
+    static func consonantKey(_ word: String) -> String {
+        let p = phoneticKey(word)
+        guard p.count > 2 else { return p }
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+        var out = ""
+        for (idx, ch) in p.enumerated() {
+            if idx == 0 || !vowels.contains(ch) { out.append(ch) }
+        }
+        return out
+    }
+
+    static func resolve(query: String, contacts: [PhoneContact], recents: [RecentCall]) -> ContactMatchResult {
+        let cleaned = cleanQuery(query)
+        guard !cleaned.isEmpty, !contacts.isEmpty else { return .noMatch }
+
+        // Build recency boost lookup by normalized phone digits
+        var recencyBoost: [String: Double] = [:]
+        for (idx, r) in recents.prefix(30).enumerated() {
+            let d = normalizePhoneDigits(r.number)
+            guard !d.isEmpty, recencyBoost[d] == nil else { continue }
+            if idx < 3 { recencyBoost[d] = 0.08 }
+            else if idx < 10 { recencyBoost[d] = 0.05 }
+            else { recencyBoost[d] = 0.03 }
+        }
+
+        let qTokens = cleaned.split(separator: " ").map(String.init)
+        var scored: [(contact: PhoneContact, score: Double)] = []
+
+        for c in contacts {
+            let s = scoreContact(c, fullQuery: cleaned, qTokens: qTokens, recentBoost: recencyBoost[c.digits] ?? 0)
+            if s >= 0.62 {
+                scored.append((c, s))
+            }
+        }
+        scored.sort { $0.score > $1.score }
+
+        guard let top = scored.first else { return .noMatch }
+        if scored.count == 1 {
+            return top.score >= 0.66 ? .matched(top.contact, top.score) : .noMatch
+        }
+        let second = scored[1]
+        if top.score >= 0.72 && (top.score - second.score) >= 0.05 {
+            return .matched(top.contact, top.score)
+        }
+        // Multiple close matches -> let user pick from top matches
+        let close = scored.filter { top.score - $0.score < 0.05 }.map(\.contact)
+        return close.count > 1 ? .ambiguous(close) : .matched(top.contact, top.score)
+    }
+
+    private static func scoreContact(_ c: PhoneContact, fullQuery: String, qTokens: [String], recentBoost: Double) -> Double {
+        let nameLower = c.name.lowercased()
+        // Exact full-name match must always beat partial/extra-word matches (e.g. "Dhruv Bro" > "Dhruv Bro 2")
+        if nameLower == fullQuery { return 1.25 + recentBoost }
+
+        let cTokens = nameLower
+            .map { ($0.isLetter || $0.isNumber || $0 == " ") ? $0 : " " }
+            .reduce(into: "") { $0.append($1) }
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+        guard !cTokens.isEmpty else { return 0 }
+
+        var total: Double = 0
+        for qt in qTokens {
+            let qPhon = phoneticKey(qt)
+            let qCons = consonantKey(qt)
+            var bestTokenScore: Double = 0
+
+            for (idx, ct) in cTokens.enumerated() {
+                var tokenScore: Double = 0
+                if ct == qt { tokenScore = 1.0 }
+                else {
+                    if qt.count >= 2 && ct.hasPrefix(qt) { tokenScore = max(tokenScore, 0.92) }
+                    if qt.count >= 3 && ct.contains(qt) { tokenScore = max(tokenScore, 0.82) }
+
+                    let cPhon = phoneticKey(ct)
+                    if !qPhon.isEmpty && qPhon == cPhon { tokenScore = max(tokenScore, 0.91) }
+                    else if qPhon.count >= 2 && cPhon.hasPrefix(qPhon) { tokenScore = max(tokenScore, 0.84) }
+
+                    let cCons = consonantKey(ct)
+                    if qCons.count >= 3 && qCons == cCons { tokenScore = max(tokenScore, 0.86) }
+                    else if qCons.count == 2 && qCons == cCons { tokenScore = max(tokenScore, 0.78) }
+
+                    let simRaw = similarity(qt, ct)
+                    let simPhon = similarity(qPhon, cPhon)
+                    let simCons = (qCons.count >= 3 && cCons.count >= 3) ? similarity(qCons, cCons) : 0
+                    tokenScore = max(tokenScore, simRaw * 0.95, simPhon * 0.92, simCons * 0.85)
+                }
+                // Slight preference for matching the contact's first name over middle/last words
+                if idx == 0 && tokenScore >= 0.70 { tokenScore += 0.04 }
+                bestTokenScore = max(bestTokenScore, tokenScore)
+            }
+            total += bestTokenScore
+        }
+
+        let avg = total / Double(qTokens.count)
+        // Small preference for matching more of the contact's full name (e.g. "Maya Patel" > "Maya Patel Work Backup")
+        let coverageBonus = 0.03 * (Double(min(qTokens.count, cTokens.count)) / Double(cTokens.count))
+        return avg + coverageBonus + recentBoost
+    }
+
+    private static func similarity(_ a: String, _ b: String) -> Double {
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        let dist = levenshtein(a, b)
+        return max(0, 1.0 - Double(dist) / Double(max(a.count, b.count)))
+    }
+
+    private static func levenshtein(_ a: String, _ b: String) -> Int {
+        let s = Array(a), t = Array(b)
+        if s.isEmpty { return t.count }
+        if t.isEmpty { return s.count }
+        var prev = Array(0...t.count)
+        var curr = Array(repeating: 0, count: t.count + 1)
+        for (i, sc) in s.enumerated() {
+            curr[0] = i + 1
+            for (j, tc) in t.enumerated() {
+                let cost = (sc == tc) ? 0 : 1
+                curr[j + 1] = min(prev[j + 1] + 1, curr[j] + 1, prev[j] + cost)
+            }
+            swap(&prev, &curr)
+        }
+        return prev[t.count]
     }
 }

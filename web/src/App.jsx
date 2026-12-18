@@ -254,9 +254,9 @@ export default function App() {
 
             <div className="feature-card">
               <div className="feature-icon"><Wifi size={16} /></div>
-              <h3>Wireless discovery and Siri voice control</h3>
+              <h3>Wireless discovery and real Siri voice calling</h3>
               <p>
-                Automatically discovers nearby Android phones on your Wi-Fi so you can pick which one to connect, and integrates with Apple Shortcuts so you can say "Hey Siri, Call on Android."
+                Automatically discovers nearby Android phones on your Wi-Fi, and ships with a ready-to-import Apple Shortcut so you can say "Hey Siri, Call on Phone"—with phonetic name matching and Siri asking "Which one?" when multiple contacts match.
               </p>
             </div>
           </div>
@@ -335,10 +335,16 @@ export default function App() {
 
             <div className="step-card">
               <div className="step-badge">3</div>
-              <h3>Connect wirelessly</h3>
+              <h3>Connect wirelessly &amp; add Siri</h3>
               <p>
-                Plug in your phone once, tap Allow, then open PhoneHeadset → Audio tab → click USB → Wi-Fi (or pick your phone under Discovered Devices) and unplug the cable.
+                Plug in your phone once, tap Allow, click USB → Wi-Fi in the Audio tab, and unplug. Want Siri voice dialing? Download the signed Shortcut below, double-click to add, and enable "Allow Running Scripts" in Shortcuts → Settings → Advanced.
               </p>
+              <div style={{ marginTop: '10px' }}>
+                <a className="btn-primary" href="./Call-on-Phone.shortcut" download="Call on Phone.shortcut">
+                  <Download size={13} />
+                  <span>Download Siri Shortcut</span>
+                </a>
+              </div>
             </div>
           </div>
 
@@ -412,12 +418,12 @@ export default function App() {
                   </div>
 
                   <div className="tech-card">
-                    <h4>Siri &amp; Apple Shortcuts URLs</h4>
-                    <p>Registered under the <code>phoneheadset://</code> URL scheme:</p>
+                    <h4>Siri &amp; Apple Shortcuts Engine</h4>
+                    <p>Registered under <code>phoneheadset://</code> plus a fast headless <code>--match</code> CLI for native Siri voice disambiguation:</p>
                     <ul>
-                      <li><code>phoneheadset://call?q=Name</code> — fuzzy Levenshtein contact match or direct number dial.</li>
-                      <li><code>phoneheadset://answer</code> — answers incoming call.</li>
-                      <li><code>phoneheadset://hangup</code> — declines or ends active call.</li>
+                      <li><code>PhoneHeadset --match "Drew"</code> — on-device phonetic + recents-weighted contact matcher (returns 0, 1, or 2–5 names so real Siri asks "Which one?").</li>
+                      <li><code>phoneheadset://call?q=Name&amp;exact=1</code> — dials exact chosen contact or fuzzy-matches by name/number.</li>
+                      <li><code>phoneheadset://answer</code> / <code>phoneheadset://hangup</code> — answers or ends calls.</li>
                       <li><code>phoneheadset://media?on=1</code> — toggles media streaming.</li>
                     </ul>
                   </div>

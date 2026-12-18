@@ -85,6 +85,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// Fast headless CLI helper for Apple Shortcuts so REAL Siri speaks & disambiguates:
+//   /Applications/PhoneHeadset.app/Contents/MacOS/PhoneHeadset --match "Drew"
+// Outputs 0 lines (no match), 1 line (clear match), or 2-5 lines (ambiguous choices).
+if let idx = CommandLine.arguments.firstIndex(of: "--match") {
+    let query = CommandLine.arguments.dropFirst(idx + 1).joined(separator: " ")
+    if let cache = CachedDirectory.load() {
+        switch SmartContactMatcher.resolve(query: query, contacts: cache.contacts, recents: cache.recents) {
+        case .matched(let best, _):
+            print(best.name)
+        case .ambiguous(let list):
+            for c in list.prefix(5) { print(c.name) }
+        case .noMatch:
+            break
+        }
+    }
+    exit(0)
+}
+
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()

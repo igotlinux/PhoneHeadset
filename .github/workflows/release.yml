@@ -67,3 +67,4 @@ jobs:
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip
             build/checksums.txt
+            Assets/Call-on-Phone.shortcut

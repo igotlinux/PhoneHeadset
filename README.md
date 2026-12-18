@@ -37,19 +37,19 @@ A lightweight, native macOS menu-bar Phone app for Android. Stream your Android 
 
 ## Siri & Apple Shortcuts
 
-Phone Headset registers the `phoneheadset://` URL scheme so you can trigger calls from **Siri** or **Shortcuts**:
+Download and double-click the ready-to-use signed Shortcut **[Call-on-Phone.shortcut](Assets/Call-on-Phone.shortcut)** (also attached to every GitHub Release and on the website):
+1. Double-click `Call-on-Phone.shortcut` → click **Add Shortcut**.
+2. In **Shortcuts → Settings → Advanced**, tick **Allow Running Scripts** once.
+3. Say **"Hey Siri, Call on Phone"** — Siri asks *"Who do you want to call?"*, uses Phone Headset's on-device phonetic + recents matcher (`PhoneHeadset --match`), asks *"Which one?"* in Siri's real voice when multiple contacts match, and dials immediately.
 
-| URL | Action |
+| URL / CLI | Action |
 |---|---|
-| `phoneheadset://call?q=Maya` | Fuzzy-matches contact name (or dials a number) on your Android |
+| `PhoneHeadset --match "Drew"` | Fast (<15 ms) phonetic + recents-weighted contact lookup for Siri Shortcuts |
+| `phoneheadset://call?q=Maya` | Phonetic + recents-weighted contact match (or dials a number) |
+| `phoneheadset://call?q=Purush&exact=1` | Dials exact chosen contact (prefers most recently called if duplicates exist) |
 | `phoneheadset://answer` | Answers an incoming call |
 | `phoneheadset://hangup` | Declines or hangs up the current call |
 | `phoneheadset://media?on=1` | Turns phone media streaming on (`on=0` for off) |
-
-**2-step Siri setup ("Hey Siri, Call on Android"):**
-1. Open the macOS **Shortcuts** app and create a shortcut named **Call on Android**.
-2. Add **Ask for Text** (*"Who do you want to call?"*), then add **Open URLs** → `phoneheadset://call?q=[Provided Input]`.
-3. Say **"Hey Siri, Call on Android"**!
 
 ## Requirements
 

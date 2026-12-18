@@ -1,7 +1,65 @@
-// UI.swift — Mac Phone-Style Popover (Contacts, Recents, Keypad, Audio) + Floating Call HUD
+// UI.swift — Minimal Black & White Editorial macOS Phone Panel + Floating Call HUD (matches website)
 
 import AppKit
 import SwiftUI
+
+// MARK: - Design Tokens (Matches PhoneHeadset Website)
+
+private enum Theme {
+    static let bg = Color.white
+    static let surface = Color(red: 0.957, green: 0.957, blue: 0.965) // #F4F4F6
+    static let surfaceHover = Color(red: 0.922, green: 0.922, blue: 0.935)
+    static let ink = Color.black
+    static let inkMuted = Color.black.opacity(0.55)
+    static let inkSubtle = Color.black.opacity(0.38)
+    static let border = Color.black.opacity(0.09)
+    static let borderStrong = Color.black.opacity(0.22)
+    static let callGreen = Color(red: 0.08, green: 0.68, blue: 0.32)
+    static let callRed = Color(red: 0.86, green: 0.18, blue: 0.18)
+}
+
+// MARK: - Brand Mark (Two rotated rounded bars at -35deg, matching website navbar)
+
+private struct BrandMark: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
+                .fill(Theme.ink)
+                .frame(width: size * 0.42, height: size * 0.15)
+                .rotationEffect(.degrees(-35))
+                .offset(x: -size * 0.12, y: -size * 0.04)
+            RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
+                .fill(Theme.ink)
+                .frame(width: size * 0.42, height: size * 0.15)
+                .rotationEffect(.degrees(-35))
+                .offset(x: size * 0.12, y: size * 0.10)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Minimal Pill Toggle (Matches B&W Aesthetic)
+
+private struct MinimalToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button(action: { withAnimation(.easeOut(duration: 0.16)) { isOn.toggle() } }) {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(isOn ? Theme.ink : Color.black.opacity(0.14))
+                    .frame(width: 34, height: 20)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 14, height: 14)
+                    .padding(3)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 // MARK: - Formatting Helpers
 
@@ -17,7 +75,7 @@ func formatRelativeDate(_ date: Date) -> String {
     return f.localizedString(for: date, relativeTo: Date())
 }
 
-// MARK: - Menu Bar Popover UI
+// MARK: - Menu Bar Panel UI
 
 enum PhoneTab: String, CaseIterable {
     case contacts = "Contacts"
@@ -44,21 +102,32 @@ struct MenuPopoverView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             headerSection
 
             if state.isRinging || state.isInCall {
                 activeCallCard
             }
 
-            // Segmented Tab Bar
-            Picker("", selection: $tab) {
+            // Custom minimal pill tab bar
+            HStack(spacing: 3) {
                 ForEach(PhoneTab.allCases, id: \.self) { t in
-                    Text(t.rawValue).tag(t)
+                    let selected = (tab == t)
+                    Button(action: { withAnimation(.easeOut(duration: 0.15)) { tab = t } }) {
+                        Text(t.rawValue)
+                            .font(.system(size: 11.5, weight: selected ? .medium : .regular))
+                            .foregroundColor(selected ? .white : Theme.inkMuted)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(selected ? Theme.ink : Color.clear)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .padding(3)
+            .background(Theme.surface)
+            .clipShape(Capsule())
 
             // Tab Content
             Group {
@@ -73,25 +142,26 @@ struct MenuPopoverView: View {
 
             if let toast = state.toastMessage {
                 Text(toast)
-                    .font(.caption)
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.accentColor.opacity(0.16))
-                    .cornerRadius(8)
+                    .background(Theme.ink)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
             footerSection
         }
-        .padding(14)
-        .frame(width: 360, height: 480)
-        .background(.ultraThickMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(16)
+        .frame(width: 360, height: 488)
+        .background(Theme.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Theme.borderStrong, lineWidth: 1)
         )
+        .environment(\.colorScheme, .light)
         .onChange(of: state.pendingSearchQuery) { _, newVal in
             if let q = newVal, !q.isEmpty {
                 tab = .contacts
@@ -104,79 +174,74 @@ struct MenuPopoverView: View {
     // MARK: Header
 
     private var headerSection: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(state.isAnyConnected ? Color.green.opacity(0.18) : Color.secondary.opacity(0.15))
-                    .frame(width: 34, height: 34)
-                Image(systemName: state.isInCall ? "phone.arrow.up.right.fill" :
-                        state.isRinging ? "phone.badge.waveform.fill" :
-                        state.activeStream != .none ? "headphones" : "iphone")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(state.isAnyConnected ? .green : .secondary)
-            }
+        HStack(spacing: 8) {
+            BrandMark(size: 28)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(state.displayPhoneName)
-                    .font(.headline)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .tracking(-0.3)
+                    .foregroundColor(Theme.ink)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(state.isAnyConnected ? Color.green : Color.orange)
-                        .frame(width: 7, height: 7)
+                        .fill(state.isAnyConnected ? Theme.ink : Theme.inkSubtle)
+                        .frame(width: 6, height: 6)
                     Text(state.connectionSummary)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.inkMuted)
                         .lineLimit(1)
                 }
             }
 
             Spacer()
 
-            // Live stream pill
-            if state.activeStream != .none {
-                HStack(spacing: 4) {
-                    Image(systemName: state.activeStream == .media ? "music.note" : "waveform")
-                        .font(.caption2)
-                    Text(state.activeStream == .media ? "Media" : "Call")
-                        .font(.caption2.bold())
-                }
-                .foregroundColor(.green)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.green.opacity(0.15))
-                .clipShape(Capsule())
+            // Status pill (black when streaming, light gray when idle)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(state.activeStream != .none ? Color.white : Theme.inkSubtle)
+                    .frame(width: 5, height: 5)
+                Text(state.activeStream == .media ? "Media" :
+                     state.activeStream == .callVoice ? "Call Audio" : "Idle")
+                    .font(.system(size: 10.5, weight: .medium))
             }
+            .foregroundColor(state.activeStream != .none ? .white : Theme.inkMuted)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(state.activeStream != .none ? Theme.ink : Theme.surface)
+            .clipShape(Capsule())
         }
     }
 
     // MARK: Active / Incoming Call Card
 
     private var activeCallCard: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.isRinging ? "INCOMING CALL" : "IN CALL • \(formatDuration(state.callElapsed))")
-                        .font(.caption2.bold())
-                        .foregroundColor(state.isRinging ? .green : .secondary)
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.5)
+                        .foregroundColor(Theme.inkMuted)
                     Text(state.callerLabel)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(Theme.ink)
                         .lineLimit(1)
                     if let sub = state.callerSubLabel {
                         Text(sub)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.inkMuted)
                     }
                 }
                 Spacer()
                 if state.activeStream == .callVoice {
-                    Label("Voice on Mac", systemImage: "speaker.wave.2.fill")
-                        .font(.caption2.weight(.medium))
-                        .foregroundColor(.green)
-                        .padding(.horizontal, 7)
+                    Text("On Mac")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.green.opacity(0.15))
-                        .cornerRadius(6)
+                        .background(Theme.ink)
+                        .clipShape(Capsule())
                 }
             }
 
@@ -184,26 +249,34 @@ struct MenuPopoverView: View {
                 if state.isRinging {
                     Button(action: { state.answerCall() }) {
                         Label("Answer", systemImage: "phone.fill")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(Theme.callGreen)
+                            .clipShape(Capsule())
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .buttonStyle(.plain)
                 }
                 Button(action: { state.declineOrHangUp() }) {
                     Label(state.isRinging ? "Decline" : "Hang Up", systemImage: "phone.down.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(Theme.callRed)
+                        .clipShape(Capsule())
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(.plain)
             }
         }
-        .padding(10)
-        .background(Color(NSColor.controlBackgroundColor))
+        .padding(12)
+        .background(Theme.surface)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(state.isRinging ? Color.green.opacity(0.6) : Color.secondary.opacity(0.2), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.border, lineWidth: 1)
         )
-        .cornerRadius(10)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: Tab 1 — Contacts
@@ -219,33 +292,37 @@ struct MenuPopoverView: View {
     private var contactsTab: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundColor(.secondary)
-                        .font(.caption)
+                        .foregroundColor(Theme.inkSubtle)
+                        .font(.system(size: 11.5))
                     TextField("Search \(state.contacts.count) contacts…", text: $searchText)
                         .textFieldStyle(.plain)
-                        .font(.subheadline)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(Theme.ink)
                     if !searchText.isEmpty {
                         Button(action: { searchText = "" }) {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.secondary)
-                                .font(.caption)
+                                .foregroundColor(Theme.inkSubtle)
+                                .font(.system(size: 12))
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.surface)
+                .clipShape(Capsule())
 
                 Button(action: { state.syncPhoneDirectory(force: true) }) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.caption)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Theme.ink)
+                        .frame(width: 28, height: 28)
+                        .background(Theme.surface)
+                        .clipShape(Circle())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
                 .disabled(state.isSyncingContacts || !state.adbStatus.isConnected)
                 .help("Sync contacts from phone")
             }
@@ -253,63 +330,68 @@ struct MenuPopoverView: View {
             if state.isSyncingContacts && state.contacts.isEmpty {
                 VStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Syncing contacts from phone…")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text("Syncing contacts…")
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filteredContacts.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "person.crop.circle.badge.questionmark")
-                        .font(.title2)
-                        .foregroundColor(.secondary)
+                VStack(spacing: 8) {
                     Text(state.contacts.isEmpty ? "No contacts loaded yet" : "No matching contacts")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(Theme.inkMuted)
                     if state.contacts.isEmpty && state.adbStatus.isConnected {
                         Button("Sync Now") { state.syncPhoneDirectory(force: true) }
-                            .controlSize(.small)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(Theme.ink)
+                            .clipShape(Capsule())
+                            .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 4) {
                         ForEach(filteredContacts) { c in
                             HStack(spacing: 10) {
                                 ZStack {
                                     Circle()
-                                        .fill(Color.accentColor.opacity(0.16))
+                                        .fill(Color.white)
                                         .frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(Theme.border, lineWidth: 1))
                                     Text(c.initials)
-                                        .font(.caption2.bold())
-                                        .foregroundColor(.accentColor)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(Theme.ink)
                                 }
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(c.name)
-                                        .font(.subheadline.weight(.medium))
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(Theme.ink)
                                         .lineLimit(1)
                                     Text(c.number)
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Theme.inkMuted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 Button(action: { state.dial(c.number, displayName: c.name) }) {
                                     Image(systemName: "phone.fill")
-                                        .font(.caption)
+                                        .font(.system(size: 10.5))
                                         .foregroundColor(.white)
                                         .frame(width: 28, height: 28)
-                                        .background(Color.green)
+                                        .background(Theme.ink)
                                         .clipShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .help("Call \(c.name)")
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
-                            .cornerRadius(8)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Theme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                 }
@@ -322,65 +404,69 @@ struct MenuPopoverView: View {
     private var recentsTab: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Recent Calls")
-                    .font(.caption.bold())
-                    .foregroundColor(.secondary)
+                Text("RECENT CALLS")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
                 Spacer()
                 Button(action: { state.syncPhoneDirectory(force: true) }) {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                        .font(.caption2)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 10))
+                        Text("Refresh").font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(Theme.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Theme.surface)
+                    .clipShape(Capsule())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
                 .disabled(state.isSyncingContacts || !state.adbStatus.isConnected)
             }
 
             if state.recents.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: "clock")
-                        .font(.title2)
-                        .foregroundColor(.secondary)
                     Text("No recent calls loaded")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(Theme.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 4) {
                         ForEach(state.recents) { r in
                             let displayName = r.name ?? state.resolveContact(for: r.number)?.name ?? r.number
                             HStack(spacing: 10) {
                                 Image(systemName: recentIcon(r.type))
-                                    .font(.caption.bold())
-                                    .foregroundColor(r.type == 3 || r.type == 5 ? .red : (r.type == 2 ? .blue : .green))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(r.type == 3 || r.type == 5 ? Theme.callRed : Theme.inkMuted)
                                     .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(displayName)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(r.type == 3 ? .red : .primary)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(r.type == 3 ? Theme.callRed : Theme.ink)
                                         .lineLimit(1)
                                     Text("\(r.number) • \(formatRelativeDate(r.date))")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Theme.inkMuted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 Button(action: { state.dial(r.number, displayName: displayName) }) {
                                     Image(systemName: "phone.fill")
-                                        .font(.caption)
+                                        .font(.system(size: 10.5))
                                         .foregroundColor(.white)
                                         .frame(width: 28, height: 28)
-                                        .background(Color.green)
+                                        .background(Theme.ink)
                                         .clipShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .help("Call \(displayName)")
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
-                            .cornerRadius(8)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Theme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                 }
@@ -390,10 +476,10 @@ struct MenuPopoverView: View {
 
     private func recentIcon(_ type: Int) -> String {
         switch type {
-        case 2: return "phone.arrow.up.right"
-        case 3: return "phone.arrow.down.left"
-        case 5: return "phone.down"
-        default: return "phone.arrow.down.left"
+        case 2: return "arrow.up.right"
+        case 3: return "arrow.down.left"
+        case 5: return "xmark"
+        default: return "arrow.down.left"
         }
     }
 
@@ -408,50 +494,56 @@ struct MenuPopoverView: View {
 
     private var keypadTab: some View {
         VStack(spacing: 8) {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 HStack {
                     TextField("Enter number", text: $dialText)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .font(.system(size: 22, weight: .light))
+                        .tracking(-0.5)
+                        .foregroundColor(Theme.ink)
                         .multilineTextAlignment(.center)
                         .onSubmit { triggerDial() }
                     if !dialText.isEmpty {
                         Button(action: { dialText.removeLast() }) {
-                            Image(systemName: "delete.left.fill")
-                                .foregroundColor(.secondary)
+                            Image(systemName: "delete.left")
+                                .font(.system(size: 13))
+                                .foregroundColor(Theme.inkMuted)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 if let match = state.resolveContact(for: dialText) {
                     Text(match.name)
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.green)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Theme.ink)
                 }
             }
 
             VStack(spacing: 6) {
                 ForEach(0..<keypadRows.count, id: \.self) { row in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         ForEach(keypadRows[row], id: \.0) { key in
                             Button(action: { dialText.append(key.0) }) {
                                 VStack(spacing: 0) {
                                     Text(key.0)
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .font(.system(size: 16, weight: .regular))
+                                        .foregroundColor(Theme.ink)
                                     if !key.1.isEmpty {
                                         Text(key.1)
                                             .font(.system(size: 8, weight: .medium))
-                                            .foregroundColor(.secondary)
+                                            .tracking(0.6)
+                                            .foregroundColor(Theme.inkSubtle)
                                     }
                                 }
-                                .frame(width: 78, height: 42)
-                                .background(Color(NSColor.controlBackgroundColor))
-                                .cornerRadius(10)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background(Theme.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -460,12 +552,14 @@ struct MenuPopoverView: View {
             }
 
             Button(action: triggerDial) {
-                Label("Call", systemImage: "phone.fill")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .frame(width: 140, height: 34)
-                    .background(dialText.trimmingCharacters(in: .whitespaces).isEmpty ? Color.green.opacity(0.4) : Color.green)
-                    .clipShape(Capsule())
+                HStack(spacing: 7) {
+                    Image(systemName: "phone.fill").font(.system(size: 12))
+                    Text("Call").font(.system(size: 13, weight: .medium))
+                }
+                .foregroundColor(.white)
+                .frame(width: 150, height: 34)
+                .background(dialText.trimmingCharacters(in: .whitespaces).isEmpty ? Color.black.opacity(0.25) : Theme.ink)
+                .clipShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(dialText.trimmingCharacters(in: .whitespaces).isEmpty || !state.isAnyConnected)
@@ -480,70 +574,66 @@ struct MenuPopoverView: View {
         dialText = ""
     }
 
-    // MARK: Tab 4 — Audio & Connections
+    // MARK: Tab 4 — Audio & Discovered Devices
 
     private var audioTab: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("AUDIO ON MAC")
-                    .font(.caption2.bold())
-                    .foregroundColor(.secondary)
+                Text("AUDIO ROUTING")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
 
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Play phone media on Mac")
-                                .font(.subheadline.weight(.medium))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Theme.ink)
                             Text(mediaSubtitle)
-                                .font(.caption2)
-                                .foregroundColor(state.activeStream == .media ? .green : .secondary)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(Theme.inkMuted)
                         }
                         Spacer()
-                        Toggle("", isOn: $state.mediaEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
+                        MinimalToggle(isOn: $state.mediaEnabled)
                     }
 
-                    Divider()
+                    Divider().opacity(0.45)
 
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Play caller's voice on Mac")
-                                .font(.subheadline.weight(.medium))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Theme.ink)
                             Text(callVoiceSubtitle)
-                                .font(.caption2)
-                                .foregroundColor(state.activeStream == .callVoice ? .green : .secondary)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(Theme.inkMuted)
                         }
                         Spacer()
-                        Toggle("", isOn: $state.callVoiceEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
+                        MinimalToggle(isOn: $state.callVoiceEnabled)
                     }
 
-                    Divider()
+                    Divider().opacity(0.45)
 
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Quiet phone during calls")
-                                .font(.subheadline.weight(.medium))
-                            Text("Lowers phone earpiece to min, restores after call")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                            Text("Lowers earpiece to min, restores after")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(Theme.inkMuted)
                         }
                         Spacer()
-                        Toggle("", isOn: $state.quietPhoneDuringCalls)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
+                        MinimalToggle(isOn: $state.quietPhoneDuringCalls)
                     }
 
-                    Divider()
+                    Divider().opacity(0.45)
 
                     HStack {
                         Text("Ringtone")
-                            .font(.subheadline.weight(.medium))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(Theme.ink)
                         Spacer()
                         Picker("", selection: $state.selectedRingtone) {
                             ForEach(AppState.availableRingtones, id: \.file) { r in
@@ -551,54 +641,64 @@ struct MenuPopoverView: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 118)
+                        .frame(width: 112)
                         .controlSize(.small)
 
                         Button(action: { state.toggleRingtonePreview() }) {
                             Image(systemName: state.isPreviewingRingtone ? "stop.fill" : "play.fill")
-                                .font(.caption2)
+                                .font(.system(size: 9.5))
+                                .foregroundColor(.white)
+                                .frame(width: 24, height: 24)
+                                .background(Theme.ink)
+                                .clipShape(Circle())
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
                         .help(state.isPreviewingRingtone ? "Stop preview" : "Preview ringtone")
                     }
                 }
-                .padding(10)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(10)
+                .padding(12)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 HStack {
                     Text("DISCOVERED DEVICES")
-                        .font(.caption2.bold())
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundColor(Theme.inkSubtle)
                     Spacer()
                     if state.discoveredDevices.contains(where: { $0.transport == .usb && $0.isConnected }) {
                         Button(state.isSwitchingWifi ? "…" : "USB → Wi-Fi") {
                             state.switchToWifi()
                         }
-                        .controlSize(.mini)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Theme.ink)
+                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
                         .disabled(state.isSwitchingWifi)
                     }
                     Button(action: { state.refreshDevices() }) {
                         Image(systemName: "arrow.clockwise")
-                            .font(.caption2)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Theme.inkMuted)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .help("Scan for USB & Wi-Fi devices")
                 }
 
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     if state.discoveredDevices.isEmpty {
                         HStack(spacing: 8) {
                             Image(systemName: "wifi.slash")
-                                .foregroundColor(.secondary)
-                                .font(.caption)
+                                .foregroundColor(Theme.inkSubtle)
+                                .font(.system(size: 11.5))
                             Text("No phones found yet. Plug in USB or enable Wireless debugging on same Wi-Fi.")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.inkMuted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
                     } else {
                         ForEach(state.discoveredDevices) { dev in
                             let isActive = (state.adbStatus.serial == dev.address && dev.isConnected)
@@ -606,43 +706,49 @@ struct MenuPopoverView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: dev.transport == .usb ? "cable.connector" :
                                         (dev.transport == .mdns ? "antenna.radiowaves.left.and.right" : "wifi"))
-                                    .foregroundColor(isActive ? .green : (dev.isConnected ? .blue : .secondary))
+                                    .foregroundColor(isActive ? Theme.ink : Theme.inkMuted)
+                                    .font(.system(size: 12))
                                     .frame(width: 16)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: 5) {
                                         Text(isActive ? state.displayPhoneName : dev.label)
-                                            .font(.caption.weight(.medium))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundColor(Theme.ink)
                                             .lineLimit(1)
                                         if dev.transport == .mdns {
                                             Text("Nearby")
-                                                .font(.system(size: 9, weight: .semibold))
-                                                .foregroundColor(.blue)
-                                                .padding(.horizontal, 5)
+                                                .font(.system(size: 9, weight: .medium))
+                                                .foregroundColor(Theme.inkMuted)
+                                                .padding(.horizontal, 6)
                                                 .padding(.vertical, 1)
-                                                .background(Color.blue.opacity(0.15))
-                                                .cornerRadius(4)
+                                                .background(Color.white)
+                                                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                                                .clipShape(Capsule())
                                         }
                                     }
                                     Text(dev.address + (dev.isOffline ? " • offline" : ""))
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(Theme.inkMuted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 if isActive {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: 5) {
                                         Text("Active")
-                                            .font(.caption2.bold())
-                                            .foregroundColor(.green)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color.green.opacity(0.15))
-                                            .cornerRadius(5)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Theme.ink)
+                                            .clipShape(Capsule())
                                         if dev.transport == .wifi {
                                             Button(action: { state.disconnectDevice(dev) }) {
-                                                Image(systemName: "xmark.circle.fill")
-                                                    .foregroundColor(.secondary)
-                                                    .font(.caption)
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 9, weight: .bold))
+                                                    .foregroundColor(Theme.inkMuted)
+                                                    .frame(width: 20, height: 20)
+                                                    .background(Color.white)
+                                                    .clipShape(Circle())
                                             }
                                             .buttonStyle(.plain)
                                             .help("Disconnect")
@@ -652,33 +758,52 @@ struct MenuPopoverView: View {
                                     Button(isBusy ? "…" : (dev.isConnected ? "Use" : "Connect")) {
                                         state.connectToDevice(dev)
                                     }
-                                    .controlSize(.small)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundColor(Theme.ink)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Color.white)
+                                    .overlay(Capsule().stroke(Theme.borderStrong, lineWidth: 1))
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.plain)
                                     .disabled(isBusy)
                                 }
                             }
                             if dev.id != state.discoveredDevices.last?.id {
-                                Divider()
+                                Divider().opacity(0.45)
                             }
                         }
                     }
 
-                    Divider()
+                    Divider().opacity(0.45)
 
                     HStack(spacing: 6) {
                         TextField("IP:port (e.g. 192.168.1.42:5555)", text: $manualIP)
-                            .textFieldStyle(.roundedBorder)
-                            .controlSize(.small)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.white)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
                             .onSubmit { triggerManualConnect() }
                         Button(state.connectingAddress != nil ? "…" : "Connect") {
                             triggerManualConnect()
                         }
-                        .controlSize(.small)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(manualIP.trimmingCharacters(in: .whitespaces).isEmpty ? Color.black.opacity(0.25) : Theme.ink)
+                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
                         .disabled(manualIP.trimmingCharacters(in: .whitespaces).isEmpty || state.connectingAddress != nil)
                     }
                 }
-                .padding(10)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(10)
+                .padding(12)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -692,40 +817,49 @@ struct MenuPopoverView: View {
 
     private var mediaSubtitle: String {
         if !state.mediaEnabled { return "Off" }
-        if !state.adbStatus.isConnected { return "Waiting for phone (Wi-Fi or USB)" }
-        if state.activeStream == .media { return "● Streaming now" }
-        if state.activeStream == .callVoice { return "Paused for active call (auto-resumes)" }
+        if !state.adbStatus.isConnected { return "Waiting for phone" }
+        if state.activeStream == .media { return "Streaming now" }
+        if state.activeStream == .callVoice { return "Paused during call" }
         return "Starting…"
     }
 
     private var callVoiceSubtitle: String {
         if !state.callVoiceEnabled { return "Off" }
-        if !state.adbStatus.isConnected { return "Waiting for phone (Wi-Fi or USB)" }
-        if state.activeStream == .callVoice { return "● Streaming caller voice now" }
-        return "Ready — auto-switches during calls"
+        if !state.adbStatus.isConnected { return "Waiting for phone" }
+        if state.activeStream == .callVoice { return "Streaming caller voice" }
+        return "Auto-switches during calls"
     }
 
     // MARK: Footer
 
     private var footerSection: some View {
         HStack {
-            Button("Test Call Popup") { state.previewIncomingCall() }
-                .buttonStyle(.link)
-                .font(.caption)
+            Button(action: { state.previewIncomingCall() }) {
+                Text("Test Call Popup")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Theme.inkMuted)
+            }
+            .buttonStyle(.plain)
             Spacer()
-            Button("Log…", action: onShowLog)
-                .buttonStyle(.link)
-                .font(.caption)
-            Text("•").foregroundColor(.secondary).font(.caption)
-            Button("Quit", action: onQuit)
-                .buttonStyle(.link)
-                .font(.caption)
-                .foregroundColor(.red)
+            Button(action: onShowLog) {
+                Text("Log")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Theme.inkMuted)
+            }
+            .buttonStyle(.plain)
+            Text("·").foregroundColor(Theme.inkSubtle).font(.caption)
+            Button(action: onQuit) {
+                Text("Quit")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Theme.ink)
+            }
+            .buttonStyle(.plain)
         }
+        .padding(.top, 2)
     }
 }
 
-// MARK: - Floating Top-Right Call HUD (Incoming & Active Call Banner)
+// MARK: - Floating Top-Right Call HUD (Minimal B&W Card + Hover Dismiss)
 
 struct FloatingCallBannerView: View {
     @ObservedObject var state: AppState
@@ -738,32 +872,34 @@ struct FloatingCallBannerView: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color.green.opacity(pulse ? 0.35 : 0.18))
-                        .frame(width: 44, height: 44)
-                        .scaleEffect(state.isRinging && pulse ? 1.12 : 1.0)
-                        .animation(state.isRinging ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default, value: pulse)
+                        .fill(Theme.surface)
+                        .frame(width: 42, height: 42)
+                        .scaleEffect(state.isRinging && pulse ? 1.08 : 1.0)
+                        .animation(state.isRinging ? .easeInOut(duration: 0.75).repeatForever(autoreverses: true) : .default, value: pulse)
                     Image(systemName: state.isRinging ? "phone.arrow.down.left.fill" : "phone.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.green)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Theme.ink)
                 }
                 .onAppear { pulse = true }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.isRinging ? "Incoming Call • \(state.displayPhoneName)" : "In Call • \(formatDuration(state.callElapsed))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(state.isRinging ? .green : .secondary)
+                    Text(state.isRinging ? "Incoming Call · \(state.displayPhoneName)" : "In Call · \(formatDuration(state.callElapsed))")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Theme.inkMuted)
                     Text(state.callerLabel)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
+                        .tracking(-0.3)
+                        .foregroundColor(Theme.ink)
                         .lineLimit(1)
                     if let sub = state.callerSubLabel {
                         Text(sub)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.inkMuted)
                             .lineLimit(1)
                     } else if state.isInCall {
-                        Text(state.activeStream == .callVoice ? "Caller voice playing on Mac" : "Audio on phone")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                        Text(state.activeStream == .callVoice ? "Caller voice on Mac" : "Audio on phone")
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.inkMuted)
                     }
                 }
 
@@ -773,10 +909,10 @@ struct FloatingCallBannerView: View {
                     if state.isRinging {
                         Button(action: { state.declineOrHangUp() }) {
                             Image(systemName: "phone.down.fill")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
-                                .frame(width: 36, height: 36)
-                                .background(Color.red)
+                                .frame(width: 34, height: 34)
+                                .background(Theme.callRed)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -784,10 +920,10 @@ struct FloatingCallBannerView: View {
 
                         Button(action: { state.answerCall() }) {
                             Image(systemName: "phone.fill")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
-                                .frame(width: 36, height: 36)
-                                .background(Color.green)
+                                .frame(width: 34, height: 34)
+                                .background(Theme.callGreen)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -795,11 +931,11 @@ struct FloatingCallBannerView: View {
                     } else {
                         Button(action: { state.declineOrHangUp() }) {
                             Label("End", systemImage: "phone.down.fill")
-                                .font(.caption.bold())
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.red)
+                                .padding(.vertical, 7)
+                                .background(Theme.callRed)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -809,11 +945,11 @@ struct FloatingCallBannerView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(width: 356, height: 78)
-            .background(.ultraThickMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.borderStrong, lineWidth: 1)
             )
             .padding(.top, 7)
             .padding(.leading, 7)
@@ -822,11 +958,11 @@ struct FloatingCallBannerView: View {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(.primary.opacity(0.85))
+                    .foregroundColor(Theme.ink)
                     .frame(width: 20, height: 20)
-                    .background(.regularMaterial)
+                    .background(Theme.bg)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 0.75))
+                    .overlay(Circle().stroke(Theme.borderStrong, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .opacity(isHovering ? 1 : 0)
@@ -835,6 +971,7 @@ struct FloatingCallBannerView: View {
             .help("Hide popup")
         }
         .frame(width: 363, height: 85, alignment: .topLeading)
+        .environment(\.colorScheme, .light)
         .onHover { isHovering = $0 }
     }
 }
@@ -853,7 +990,6 @@ final class FloatingCallHUD {
             hide()
             return
         }
-        // Reset dismissal when a brand-new call begins
         if !wasActive {
             dismissed = false
             wasActive = true
@@ -903,7 +1039,7 @@ final class FloatingCallHUD {
     }
 }
 
-// MARK: - Anchored Menu Panel (replaces buggy NSPopover on notched MacBooks)
+// MARK: - Anchored Menu Panel
 
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -920,7 +1056,7 @@ final class MenuPanelController {
 
     init(rootView: MenuPopoverView) {
         panel = KeyablePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 480),
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 488),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -948,7 +1084,6 @@ final class MenuPanelController {
             let panelW = panel.frame.width
             let panelH = panel.frame.height
             let btnMidX = button.window?.frame.midX ?? (vf.maxX - panelW / 2 - 12)
-            // Center directly under the menu bar icon, clamped cleanly inside visibleFrame (below menu bar & notch)
             let x = min(max(btnMidX - panelW / 2, vf.minX + 8), vf.maxX - panelW - 8)
             let y = vf.maxY - panelH - 4
             panel.setFrameOrigin(NSPoint(x: x, y: y))

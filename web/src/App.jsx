@@ -9,7 +9,6 @@ import {
   Phone,
   Users,
   Wifi,
-  Mic,
   ChevronDown,
   Copy,
   Check,

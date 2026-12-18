@@ -2,6 +2,18 @@
 
 A lightweight, native macOS menu-bar Phone app for Android. Stream your Android phone's media and call audio to your Mac over Wi-Fi (or USB), sync your Contacts & Recent Calls, dial from a Mac keypad, and answer or decline incoming calls from a floating call banner—with Apple's built-in ringtones.
 
+**[Website & Download](https://igotlinux.github.io/PhoneHeadset/)** · **[Latest Release (.dmg)](https://github.com/igotlinux/PhoneHeadset/releases/latest)**
+
+<p align="center">
+  <img src="web/public/screenshots/contacts.png" width="260" alt="Contacts tab" />
+  <img src="web/public/screenshots/keypad.png" width="260" alt="Keypad tab" />
+  <img src="web/public/screenshots/audio.png" width="260" alt="Audio and Discovered Devices tab" />
+</p>
+<p align="center">
+  <img src="web/public/screenshots/incoming-call.png" width="380" alt="Floating Incoming Call HUD" />
+  <img src="web/public/screenshots/active-call.png" width="380" alt="Floating Active Call HUD" />
+</p>
+
 > [!WARNING]
 > **Please read before using:**
 > - **Mac microphone is not sent into cellular calls:** You will hear the caller clearly on your Mac speakers (and your phone earpiece automatically quiets down), but you still speak into your Android phone's microphone. Modern macOS blocks Bluetooth HFP SCO audio from phones, and unrooted Android does not allow injecting external mic audio into cellular calls.
@@ -14,7 +26,7 @@ A lightweight, native macOS menu-bar Phone app for Android. Stream your Android 
   - **Contacts** — Syncs your Android contacts with instant search and one-click calling.
   - **Recents** — Shows your recent incoming, outgoing, and missed calls with one-click redial.
   - **Keypad** — Full `0–9`, `*`, `#` dial pad with live contact-name matching.
-  - **Audio & Connection** — Independent toggles for media and call voice, automatic phone earpiece quieting during calls, Apple ringtone picker, and Wi-Fi / USB connection status.
+  - **Audio & Discovered Devices** — Independent toggles for media and call voice, automatic phone earpiece quieting during calls, Apple ringtone picker, automatic Wi-Fi mDNS device discovery, and manual IP connect.
 - **Smart Dual-Mode Audio Routing** — Keep both **Play phone media on Mac** and **Play caller's voice on Mac** turned ON at the same time:
   - Normally streams your phone's music, videos, and app audio to your Mac speakers (while muting the phone).
   - Automatically switches to **caller's voice** (`voice-call-downlink`) when a call rings or connects, and switches right back to media when the call ends.
@@ -81,12 +93,17 @@ Phone Headset registers the `phoneheadset://` URL scheme so you can trigger call
 ```
 PhoneHeadset/
 ├── Sources/
-│   ├── Core.swift      # ADB/scrcpy audio engine, contacts/recents sync, auto call-volume, unified AppState
-│   ├── UI.swift        # SwiftUI menu panel (Contacts, Recents, Keypad, Audio) + Floating Call HUD
-│   └── main.swift      # NSStatusItem entry point & AppDelegate
-├── Info.plist          # macOS app bundle metadata & permissions
-├── build.sh            # Zero-dependency swiftc build & install script
-├── LICENSE             # MIT License
+│   ├── Core.swift          # ADB/scrcpy engine, mDNS discovery, contacts/recents, Siri URLs, AppState
+│   ├── UI.swift            # Minimal B&W SwiftUI panel (Contacts, Recents, Keypad, Audio) + Call HUD
+│   └── main.swift          # NSStatusItem entry point, URL handler & AppDelegate
+├── Assets/
+│   ├── AppIcon.icns        # Custom macOS app & DMG volume icon
+│   └── dmg-background.png  # Minimal B&W DMG installer artwork
+├── web/                    # React 19 + Vite + Motion landing page (deployed to GitHub Pages)
+├── .github/workflows/      # Automated Universal DMG release & GitHub Pages deployment
+├── Info.plist              # macOS bundle metadata & phoneheadset:// URL scheme
+├── build.sh                # Zero-dependency swiftc build, Universal Binary & styled DMG script
+├── LICENSE                 # MIT License
 └── README.md
 ```
 

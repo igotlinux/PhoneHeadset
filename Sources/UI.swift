@@ -8,7 +8,6 @@ import SwiftUI
 private enum Theme {
     static let bg = Color.white
     static let surface = Color(red: 0.957, green: 0.957, blue: 0.965) // #F4F4F6
-    static let surfaceHover = Color(red: 0.922, green: 0.922, blue: 0.935)
     static let ink = Color.black
     static let inkMuted = Color.black.opacity(0.55)
     static let inkSubtle = Color.black.opacity(0.38)
@@ -94,9 +93,10 @@ struct MenuPopoverView: View {
     @State private var dialText = ""
     @State private var manualIP = ""
 
-    init(state: AppState, initialTab: PhoneTab = .contacts, onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
+    init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
         self.state = state
         self._tab = State(initialValue: initialTab)
+        self._dialText = State(initialValue: initialDial)
         self.onShowLog = onShowLog
         self.onQuit = onQuit
     }

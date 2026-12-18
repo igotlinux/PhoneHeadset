@@ -57,7 +57,7 @@ export default function App() {
   };
 
   const copyBrew = () => {
-    navigator.clipboard.writeText('brew install scrcpy android-platform-tools');
+    navigator.clipboard.writeText('curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash');
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -312,12 +312,12 @@ export default function App() {
           <div className="steps-grid">
             <div className="step-card">
               <div className="step-badge">1</div>
-              <h3>Install the app</h3>
+              <h3>One-line install</h3>
               <p>
-                Download the Mac installer (.dmg), drag PhoneHeadset into Applications, and run this one-time command in Terminal for the audio bridge:
+                Open Terminal on your Mac and paste this single command—it installs PhoneHeadset into Applications, sets up scrcpy &amp; adb, downloads the Siri Shortcut, and launches the app:
               </p>
               <div className="code-bar">
-                <code>brew install scrcpy android-platform-tools</code>
+                <code>curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash</code>
                 <button className="copy-btn" onClick={copyBrew}>
                   {copied ? <Check size={12} /> : <Copy size={12} />}
                   <span>{copied ? 'Copied' : 'Copy'}</span>

@@ -63,6 +63,13 @@ Download and double-click the ready-to-use signed Shortcut **[Call-on-Phone.shor
 
 ## Quick Start
 
+### Option A: One-line install *(recommended)*
+```bash
+curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
+```
+Installs `scrcpy` & `adb` (if needed), downloads the latest Universal `PhoneHeadset.app` into `/Applications`, saves the signed Siri Shortcut to `~/Downloads`, and launches the app.
+
+### Option B: Build from source
 1. **Clone & build:**
    ```bash
    git clone https://github.com/igotlinux/PhoneHeadset.git

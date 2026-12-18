@@ -769,6 +769,17 @@ final class AppState: ObservableObject {
         onStatusBarUpdate?()
     }
 
+    func dismissPopup() {
+        if isSimulatingCall {
+            isSimulatingCall = false
+            isRinging = false
+            isInCall = false
+            callStartedAt = nil
+            stopRingtone()
+            onStatusBarUpdate?()
+        }
+    }
+
     // MARK: Siri / Shortcuts URL Handling (phoneheadset://)
 
     func handleURL(_ url: URL) {

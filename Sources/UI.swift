@@ -90,10 +90,8 @@ struct MenuPopoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.15), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.18), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.32), radius: 16, x: 0, y: 8)
-        .padding(8)
         .onChange(of: state.pendingSearchQuery) { _, newVal in
             if let q = newVal, !q.isEmpty {
                 tab = .contacts
@@ -731,111 +729,150 @@ struct MenuPopoverView: View {
 
 struct FloatingCallBannerView: View {
     @ObservedObject var state: AppState
+    let onDismiss: () -> Void
     @State private var pulse = false
+    @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color.green.opacity(pulse ? 0.35 : 0.18))
-                    .frame(width: 44, height: 44)
-                    .scaleEffect(state.isRinging && pulse ? 1.12 : 1.0)
-                    .animation(state.isRinging ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default, value: pulse)
-                Image(systemName: state.isRinging ? "phone.arrow.down.left.fill" : "phone.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.green)
-            }
-            .onAppear { pulse = true }
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color.green.opacity(pulse ? 0.35 : 0.18))
+                        .frame(width: 44, height: 44)
+                        .scaleEffect(state.isRinging && pulse ? 1.12 : 1.0)
+                        .animation(state.isRinging ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default, value: pulse)
+                    Image(systemName: state.isRinging ? "phone.arrow.down.left.fill" : "phone.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.green)
+                }
+                .onAppear { pulse = true }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.isRinging ? "Incoming Call • \(state.displayPhoneName)" : "In Call • \(formatDuration(state.callElapsed))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(state.isRinging ? .green : .secondary)
-                Text(state.callerLabel)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                if let sub = state.callerSubLabel {
-                    Text(sub)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.isRinging ? "Incoming Call • \(state.displayPhoneName)" : "In Call • \(formatDuration(state.callElapsed))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(state.isRinging ? .green : .secondary)
+                    Text(state.callerLabel)
+                        .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
-                } else if state.isInCall {
-                    Text(state.activeStream == .callVoice ? "Caller voice playing on Mac" : "Audio on phone")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    if let sub = state.callerSubLabel {
+                        Text(sub)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    } else if state.isInCall {
+                        Text(state.activeStream == .callVoice ? "Caller voice playing on Mac" : "Audio on phone")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    if state.isRinging {
+                        Button(action: { state.declineOrHangUp() }) {
+                            Image(systemName: "phone.down.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 36, height: 36)
+                                .background(Color.red)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Decline")
+
+                        Button(action: { state.answerCall() }) {
+                            Image(systemName: "phone.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 36, height: 36)
+                                .background(Color.green)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Answer")
+                    } else {
+                        Button(action: { state.declineOrHangUp() }) {
+                            Label("End", systemImage: "phone.down.fill")
+                                .font(.caption.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color.red)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(width: 356, height: 78)
+            .background(.ultraThickMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.primary.opacity(0.18), lineWidth: 1)
+            )
+            .padding(.top, 7)
+            .padding(.leading, 7)
 
-            Spacer(minLength: 8)
-
-            HStack(spacing: 8) {
-                if state.isRinging {
-                    Button(action: { state.declineOrHangUp() }) {
-                        Image(systemName: "phone.down.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color.red)
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Decline")
-
-                    Button(action: { state.answerCall() }) {
-                        Image(systemName: "phone.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color.green)
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Answer")
-                } else {
-                    Button(action: { state.declineOrHangUp() }) {
-                        Label("End", systemImage: "phone.down.fill")
-                            .font(.caption.bold())
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color.red)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
+            // Small macOS-style hover dismiss button on top-left corner
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.primary.opacity(0.85))
+                    .frame(width: 20, height: 20)
+                    .background(.regularMaterial)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 0.75))
             }
+            .buttonStyle(.plain)
+            .opacity(isHovering ? 1 : 0)
+            .scaleEffect(isHovering ? 1 : 0.85)
+            .animation(.easeOut(duration: 0.14), value: isHovering)
+            .help("Hide popup")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: 356, height: 78)
-        .background(.ultraThickMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 6)
-        .padding(8)
+        .frame(width: 363, height: 85, alignment: .topLeading)
+        .onHover { isHovering = $0 }
     }
 }
 
 @MainActor
 final class FloatingCallHUD {
     private var panel: NSPanel?
+    private var dismissed = false
+    private var wasActive = false
 
     func update(state: AppState) {
         let shouldShow = state.isRinging || state.isInCall
-        if shouldShow {
-            show(state: state)
-        } else {
+        if !shouldShow {
+            dismissed = false
+            wasActive = false
             hide()
+            return
         }
+        // Reset dismissal when a brand-new call begins
+        if !wasActive {
+            dismissed = false
+            wasActive = true
+        }
+        if !dismissed {
+            show(state: state)
+        }
+    }
+
+    private func dismiss(state: AppState) {
+        dismissed = true
+        state.dismissPopup()
+        hide()
     }
 
     private func show(state: AppState) {
         if panel == nil {
             let p = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 372, height: 94),
+                contentRect: NSRect(x: 0, y: 0, width: 363, height: 85),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
@@ -847,13 +884,15 @@ final class FloatingCallHUD {
             p.backgroundColor = .clear
             p.hasShadow = false
             p.isMovableByWindowBackground = true
-            p.contentView = NSHostingView(rootView: FloatingCallBannerView(state: state))
+            p.contentView = NSHostingView(rootView: FloatingCallBannerView(state: state, onDismiss: { [weak self] in
+                self?.dismiss(state: state)
+            }))
             panel = p
         }
         if let screen = NSScreen.main, let p = panel {
             let vf = screen.visibleFrame
             let x = vf.maxX - p.frame.width - 12
-            let y = vf.maxY - p.frame.height - 12
+            let y = vf.maxY - p.frame.height - 8
             p.setFrameOrigin(NSPoint(x: x, y: y))
             p.orderFrontRegardless()
         }
@@ -881,7 +920,7 @@ final class MenuPanelController {
 
     init(rootView: MenuPopoverView) {
         panel = KeyablePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 376, height: 496),
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 480),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false

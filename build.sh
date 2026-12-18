@@ -4,7 +4,7 @@
 #   ./build.sh                 Build native app into ./build/PhoneHeadset.app
 #   ./build.sh --install       Build and install into /Applications/PhoneHeadset.app
 #   ./build.sh --universal     Build Universal Binary (Apple Silicon + Intel)
-#   ./build.sh --dmg           Also package into ./build/PhoneHeadset-<version>-macOS.dmg & .zip
+#   ./build.sh --dmg           Also package into styled ./build/PhoneHeadset-<version>-macOS.dmg & .zip
 #   (Flags can be combined, e.g. ./build.sh --universal --dmg)
 
 set -euo pipefail
@@ -32,7 +32,7 @@ done
 
 APP="build/PhoneHeadset.app"
 rm -rf build
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 SOURCES=(Sources/Core.swift Sources/UI.swift Sources/main.swift)
 FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework AVFoundation)
@@ -49,24 +49,48 @@ fi
 
 cp Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+if [[ -f "Assets/AppIcon.icns" ]]; then
+  cp "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 codesign --force --deep --sign - "$APP"
 
 echo "Built $APP (v$VERSION)"
 
 if [[ "$MAKE_DMG" == "true" ]]; then
-  STAGE="build/dmg-stage"
-  rm -rf "$STAGE"
-  mkdir -p "$STAGE"
-  cp -R "$APP" "$STAGE/"
-  ln -s /Applications "$STAGE/Applications"
-
   DMG="build/PhoneHeadset-${VERSION}-macOS.dmg"
   ZIP="build/PhoneHeadset-${VERSION}-macOS.zip"
 
-  hdiutil create -volname "Phone Headset" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+  if command -v create-dmg >/dev/null 2>&1 && [[ -f "Assets/dmg-background.png" ]]; then
+    STAGE="build/dmg-src"
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE"
+    cp -R "$APP" "$STAGE/"
+    create-dmg \
+      --volname "Phone Headset" \
+      --volicon "Assets/AppIcon.icns" \
+      --background "Assets/dmg-background.png" \
+      --window-pos 200 120 \
+      --window-size 660 420 \
+      --icon-size 96 \
+      --icon "PhoneHeadset.app" 180 205 \
+      --hide-extension "PhoneHeadset.app" \
+      --app-drop-link 480 205 \
+      --no-internet-enable \
+      "$DMG" \
+      "$STAGE"
+    rm -rf "$STAGE"
+  else
+    STAGE="build/dmg-stage"
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE"
+    cp -R "$APP" "$STAGE/"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -volname "Phone Headset" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+    rm -rf "$STAGE"
+  fi
+
   (cd build && zip -qry "$(basename "$ZIP")" "PhoneHeadset.app")
   (cd build && shasum -a 256 "$(basename "$DMG")" "$(basename "$ZIP")" > checksums.txt)
-  rm -rf "$STAGE"
 
   echo "Packaged: $DMG"
   echo "Packaged: $ZIP"

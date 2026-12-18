@@ -33,6 +33,9 @@ jobs:
           echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
           echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
 
+      - name: Install create-dmg
+        run: brew install create-dmg
+
       - name: Build Universal Binary, DMG, and ZIP
         env:
           VERSION: ${{ steps.ver.outputs.version }}

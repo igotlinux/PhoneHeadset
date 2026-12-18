@@ -275,7 +275,10 @@ final class AdbAudioEngine {
     static func fetchDeviceName(serial: String) -> String? {
         let out = runAdb(["-s", serial, "shell", "settings", "get", "global", "device_name"], timeout: 3.0)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (out.isEmpty || out == "null") ? nil : out
+        if out.isEmpty || out == "null" || out.contains("\n") || out.lowercased().hasPrefix("adb:") || out.lowercased().hasPrefix("error:") {
+            return nil
+        }
+        return out
     }
 
     static func getVoiceCallVolume(serial: String) -> Int? {
@@ -301,16 +304,34 @@ final class AdbAudioEngine {
         _ = runAdb(["-s", serial, "shell", "input", "keyevent", "6"])
     }
 
-    static func dial(serial: String, number: String) {
+    static func dial(serial: String, number: String) -> String? {
         log("ADB: dialing \(number)")
         let encoded = number.replacingOccurrences(of: "#", with: "%23")
-        _ = runAdb(["-s", serial, "shell", "am", "start", "-a", "android.intent.action.CALL", "-d", "tel:\(encoded)"])
+        let out = runAdb(["-s", serial, "shell", "am", "start", "-a", "android.intent.action.CALL", "-d", "tel:\(encoded)"], timeout: 4.0)
+        if out.contains("SecurityException") || out.contains("Permission Denial") || out.contains("Error:") {
+            log("ADB dial blocked by phone security: \(out.trimmingCharacters(in: .whitespacesAndNewlines))")
+            // Fallback: open dialer with number pre-filled
+            _ = runAdb(["-s", serial, "shell", "am", "start", "-a", "android.intent.action.DIAL", "-d", "tel:\(encoded)"], timeout: 4.0)
+            return "On Xiaomi/Redmi/Oppo: enable 'USB debugging (Security settings)' in Developer Options for direct calling."
+        }
+        return nil
     }
 
-    static func fetchContacts(serial: String) -> [PhoneContact] {
-        let out = runAdb(["-s", serial, "shell", "content", "query",
+    static func fetchContacts(serial: String, fallbackRecents: [RecentCall] = []) -> [PhoneContact] {
+        var out = runAdb(["-s", serial, "shell", "content", "query",
                           "--uri", "content://com.android.contacts/data/phones",
                           "--projection", "display_name:data1"], timeout: 10.0)
+        // Some OEM skins (MIUI/HyperOS) return empty or restrict /data/phones; try /data with mimetype filter
+        if !out.contains("Row:") {
+            if out.contains("SecurityException") || out.contains("Permission Denial") {
+                log("Contacts query restricted by OEM security: \(out.prefix(160))")
+            }
+            let alt = runAdb(["-s", serial, "shell",
+                              "content query --uri content://com.android.contacts/data --projection display_name:data1 --where \"mimetype='vnd.android.cursor.item/phone_v2'\""],
+                             timeout: 10.0)
+            if alt.contains("Row:") { out = alt }
+        }
+
         var seen = Set<String>()
         var result: [PhoneContact] = []
         for line in out.split(separator: "\n") {
@@ -327,6 +348,23 @@ final class AdbAudioEngine {
             seen.insert(dedupeKey)
             result.append(PhoneContact(id: dedupeKey, name: displayName, number: number, digits: digits))
         }
+
+        // Fallback: if OEM blocks Contacts provider (e.g. Xiaomi HyperOS without Security debugging),
+        // populate contacts from named recent calls so Contacts & Siri still work!
+        if result.isEmpty && !fallbackRecents.isEmpty {
+            for r in fallbackRecents {
+                guard let name = r.name, !name.isEmpty else { continue }
+                let digits = normalizePhoneDigits(r.number)
+                let dedupeKey = "\(name.lowercased())|\(digits.isEmpty ? r.number : digits)"
+                guard !seen.contains(dedupeKey) else { continue }
+                seen.insert(dedupeKey)
+                result.append(PhoneContact(id: dedupeKey, name: name, number: r.number, digits: digits))
+            }
+            if !result.isEmpty {
+                log("Contacts provider blocked on phone; loaded \(result.count) contacts from call history")
+            }
+        }
+
         return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -740,7 +778,12 @@ final class AppState: ObservableObject {
             callerSubLabel = resolved != nil ? cleaned : nil
         }
         if let s = adbStatus.serial {
-            DispatchQueue.global().async { AdbAudioEngine.dial(serial: s, number: cleaned) }
+            DispatchQueue.global().async {
+                let err = AdbAudioEngine.dial(serial: s, number: cleaned)
+                if let msg = err {
+                    DispatchQueue.main.async { [weak self] in self?.showToast(msg) }
+                }
+            }
         } else {
             showToast("Phone not connected")
             return
@@ -756,14 +799,14 @@ final class AppState: ObservableObject {
 
     func syncPhoneDirectory(force: Bool = false) {
         guard let serial = adbStatus.serial else { return }
-        if !force && lastSyncedSerial == serial && !contacts.isEmpty { return }
+        if !force && lastSyncedSerial == serial { return }
         guard !isSyncingContacts else { return }
         isSyncingContacts = true
         lastSyncedSerial = serial
         DispatchQueue.global(qos: .userInitiated).async {
             let devName = AdbAudioEngine.fetchDeviceName(serial: serial)
-            let c = AdbAudioEngine.fetchContacts(serial: serial)
             let r = AdbAudioEngine.fetchRecents(serial: serial)
+            let c = AdbAudioEngine.fetchContacts(serial: serial, fallbackRecents: r)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if let dn = devName { self.phoneFriendlyName = dn }
@@ -966,7 +1009,7 @@ final class AppState: ObservableObject {
                 }
                 self.updateCallState()
                 self.reconcileAudio()
-                if st.isConnected && self.contacts.isEmpty && !self.isSyncingContacts {
+                if st.isConnected && self.lastSyncedSerial != st.serial && !self.isSyncingContacts {
                     self.syncPhoneDirectory()
                 }
                 if changed { self.onStatusBarUpdate?() }

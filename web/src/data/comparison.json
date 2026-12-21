@@ -23,15 +23,6 @@
           "notes": "Mac App Store. Requires macOS 10.15 or later. Mixed reviews on reliability."
         },
         {
-          "name": "BluePhoneElite",
-          "price": "Free",
-          "openSource": "Unverified",
-          "talkThroughMac": "Yes (per its listing)",
-          "connection": "Bluetooth",
-          "appleSilicon": "Unverified",
-          "notes": "Listed on SourceForge. No user reviews. Current macOS support unverified."
-        },
-        {
           "name": "PhoneCall - Handsfree",
           "price": "$2.99",
           "openSource": "No",

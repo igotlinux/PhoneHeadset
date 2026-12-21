@@ -58,7 +58,6 @@ A side-by-side overview of Mac apps for handling Android phone calls, grouped by
 |---|---|---|---|---|---|---|
 | **Phone Headset** | Free | Yes (MIT app source; bundles BTstack non-commercial) | Yes | Bluetooth (HFP/PBAP, own Bluetooth stack) | Yes (Apple Silicon only) | Pauses macOS Bluetooth while connected. Ad-hoc signed, not notarized. New project. |
 | **Call Connector** | $5.99 | No | Yes | Bluetooth | Unverified | Mac App Store. Requires macOS 10.15 or later. Mixed reviews on reliability. |
-| **BluePhoneElite** | Free | Unverified | Yes (per its listing) | Bluetooth | Unverified | Listed on SourceForge. No user reviews. Current macOS support unverified. |
 | **PhoneCall - Handsfree** | $2.99 | No | Yes (per its listing) | Bluetooth | Unverified | Mac App Store. Requires macOS 10.10 or later. |
 
 ### Control calls from your Mac (audio stays on the phone)

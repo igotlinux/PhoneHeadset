@@ -106,6 +106,16 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // Close mobile menu on Escape key
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
   // Lazy-load background hero video right after first paint (respects reduced motion & Data Saver)
   useEffect(() => {
     if (route !== 'home') return;
@@ -245,18 +255,28 @@ export default function App() {
         </div>
       </motion.nav>
 
-      {/* === MENU OVERLAY === */}
+      {/* === MENU OVERLAY (WITH TAP-OUTSIDE BACKDROP FOR MOBILE) === */}
       <AnimatePresence>
         {menuOpen && (
-          <motion.div
-            id="site-nav-menu"
-            className="menu-overlay"
-            role="menu"
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: EASE }}
-          >
+          <>
+            <motion.div
+              className="menu-backdrop"
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={() => setMenuOpen(false)}
+            />
+            <motion.div
+              id="site-nav-menu"
+              className="menu-overlay"
+              role="menu"
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
+            >
             <a className="menu-link" href="#before-install" onClick={(e) => { e.preventDefault(); scrollToSection('before-install'); }}>
               <span>Before You Install</span>
               <ArrowUpRight size={14} aria-hidden="true" />
@@ -298,7 +318,8 @@ export default function App() {
               <span>GitHub Repository</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-          </motion.div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
@@ -457,7 +478,7 @@ export default function App() {
                       className={`seg-tab ${installTab === 'dmg' ? 'is-active' : ''}`}
                       onClick={() => setInstallTab('dmg')}
                     >
-                      DMG (Recommended)
+                      DMG
                     </button>
                     <button
                       type="button"
@@ -466,7 +487,7 @@ export default function App() {
                       className={`seg-tab ${installTab === 'script' ? 'is-active' : ''}`}
                       onClick={() => setInstallTab('script')}
                     >
-                      Terminal Script
+                      Script
                     </button>
                     <button
                       type="button"
@@ -498,14 +519,18 @@ export default function App() {
 
                     <div className="checksum-block">
                       <div className="checksum-row">
-                        <span className="checksum-label">SHA-256</span>
+                        <div className="checksum-head">
+                          <span className="checksum-label">SHA-256</span>
+                          <CopyButton text={latest.dmgSha256 || ''} ariaLabel="Copy DMG SHA-256 checksum" />
+                        </div>
                         <code className="checksum-code">{latest.dmgSha256 || 'See checksums.txt in GitHub Releases'}</code>
-                        <CopyButton text={latest.dmgSha256 || ''} ariaLabel="Copy DMG SHA-256 checksum" />
                       </div>
                       <div className="checksum-row">
-                        <span className="checksum-label">Verify</span>
+                        <div className="checksum-head">
+                          <span className="checksum-label">Verify</span>
+                          <CopyButton text={verifyCmd} ariaLabel="Copy shasum verification command" />
+                        </div>
                         <code className="checksum-code">{verifyCmd}</code>
-                        <CopyButton text={verifyCmd} ariaLabel="Copy shasum verification command" />
                       </div>
                     </div>
                   </div>

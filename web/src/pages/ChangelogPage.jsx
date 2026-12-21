@@ -65,9 +65,11 @@ export default function ChangelogPage({ onBack }) {
 
               {rel.dmgSha256 && (
                 <div className="checksum-row">
-                  <span className="checksum-label">DMG SHA-256</span>
+                  <div className="checksum-head">
+                    <span className="checksum-label">DMG SHA-256</span>
+                    <CopyButton text={rel.dmgSha256} ariaLabel={`Copy SHA-256 checksum for ${rel.dmgName}`} />
+                  </div>
                   <code className="checksum-code">{rel.dmgSha256}</code>
-                  <CopyButton text={rel.dmgSha256} ariaLabel={`Copy SHA-256 checksum for ${rel.dmgName}`} />
                 </div>
               )}
 

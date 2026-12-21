@@ -81,6 +81,59 @@ struct PairingRequest: Equatable {
     }
 }
 
+struct PanelLayout: Equatable {
+    let panelWidth: CGFloat
+    let panelHeight: CGFloat
+    let hudCardWidth: CGFloat
+    let hudCardHeight: CGFloat
+    let isCompactMenuBar: Bool
+
+    var hudWindowWidth: CGFloat { hudCardWidth + 7 }
+    var hudWindowHeight: CGFloat { hudCardHeight + 7 }
+
+    static func forScreen(_ screen: NSScreen?) -> PanelLayout {
+        let target = screen ?? NSScreen.main
+        let vf = target?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1512, height: 940)
+        let fullW = target?.frame.width ?? 1512
+        // 13" (1440/1470pt) & 14" (1512pt) MacBooks keep an icon-only status item so the notch
+        // never hides our icon when macOS adds the orange Microphone indicator during a call.
+        let compactMenu = fullW < 1650
+
+        let rawPanelW: CGFloat
+        let rawPanelH: CGFloat
+        let rawHudW: CGFloat
+        let rawHudH: CGFloat
+
+        if vf.height < 860 || fullW <= 1470 {
+            // 13" MacBook Air / Pro
+            rawPanelW = 342
+            rawPanelH = 448
+            rawHudW = 334
+            rawHudH = 74
+        } else if vf.height < 1020 || fullW < 1680 {
+            // 14"–15" MacBook
+            rawPanelW = 360
+            rawPanelH = 488
+            rawHudW = 356
+            rawHudH = 78
+        } else {
+            // 16" MacBook Pro & large external displays
+            rawPanelW = 384
+            rawPanelH = 540
+            rawHudW = 376
+            rawHudH = 82
+        }
+
+        return PanelLayout(
+            panelWidth: min(rawPanelW, max(310, vf.width - 24)),
+            panelHeight: min(rawPanelH, max(380, vf.height - 28)),
+            hudCardWidth: min(rawHudW, max(300, vf.width - 32)),
+            hudCardHeight: rawHudH,
+            isCompactMenuBar: compactMenu
+        )
+    }
+}
+
 struct CachedDirectory: Codable {
     let contacts: [PhoneContact]
     let recents: [RecentCall]
@@ -100,6 +153,13 @@ struct CachedDirectory: Codable {
     static func load() -> CachedDirectory? {
         guard let data = try? Data(contentsOf: cacheURL) else { return nil }
         return try? JSONDecoder().decode(CachedDirectory.self, from: data)
+    }
+
+    static func clearAll() {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/PhoneHeadset")
+        for file in ["directory.json", "pb.vcf", "pb.vcf.tmp", "cch.vcf", "cch.vcf.tmp"] {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(file))
+        }
     }
 }
 
@@ -762,6 +822,16 @@ final class AppState: ObservableObject {
 
     @Published var toastMessage: String?
     @Published var pendingSearchQuery: String?
+    @Published var siriShortcutInstalled: Bool = false
+    @Published var isSettingUpSiri: Bool = false
+    @Published var layout: PanelLayout = PanelLayout.forScreen(NSScreen.main)
+
+    func updateLayout(for screen: NSScreen?) {
+        let next = PanelLayout.forScreen(screen)
+        if next != layout {
+            layout = next
+        }
+    }
 
     private var tickTimer: Timer?
     private var ringtonePlayer: AVAudioPlayer?
@@ -834,6 +904,7 @@ final class AppState: ObservableObject {
 
     func start() {
         requestPermissionsOnLaunch()
+        checkSiriShortcutStatus()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
@@ -913,6 +984,14 @@ final class AppState: ObservableObject {
         showToast("Forgot paired phone — pair \"PhoneHeadset\" on your phone")
     }
 
+    func clearSavedContacts() {
+        contacts = []
+        recents = []
+        CachedDirectory.clearAll()
+        log("Cleared saved contacts, recent calls, and PBAP cache from Mac")
+        showToast("Cleared saved contacts & recents from Mac")
+    }
+
     private func importPBAPFiles(contactsPath: String, recentsPath: String) {
         isSyncingContacts = true
         let existingContacts = contacts
@@ -940,6 +1019,93 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
             if self?.toastMessage == msg { self?.toastMessage = nil }
         }
+    }
+
+    // MARK: Siri Shortcut Setup & Detection
+
+    func checkSiriShortcutStatus() {
+        DispatchQueue.global(qos: .utility).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+            p.arguments = ["list"]
+            let pipe = Pipe()
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            var found = false
+            do {
+                try p.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                if let out = String(data: data, encoding: .utf8) {
+                    found = out.split(separator: "\n").contains {
+                        $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Call on Phone") == .orderedSame
+                    }
+                }
+            } catch {}
+            DispatchQueue.main.async { [weak self] in
+                self?.siriShortcutInstalled = found
+            }
+        }
+    }
+
+    func setupSiriShortcut() {
+        guard !isSettingUpSiri else { return }
+        isSettingUpSiri = true
+        let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+        let dest = downloads.appendingPathComponent("Call on Phone.shortcut")
+        let bundled = Bundle.main.url(forResource: "Call-on-Phone", withExtension: "shortcut")
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var ready = false
+            let fm = FileManager.default
+            try? fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+
+            if let src = bundled, fm.fileExists(atPath: src.path) {
+                try? fm.removeItem(at: dest)
+                if (try? fm.copyItem(at: src, to: dest)) != nil {
+                    try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dest.path)
+                    ready = true
+                }
+            } else if let remote = URL(string: "https://igotlinux.github.io/PhoneHeadset/Call-on-Phone.shortcut"),
+                      let data = try? Data(contentsOf: remote), !data.isEmpty {
+                try? data.write(to: dest)
+                try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dest.path)
+                ready = true
+            }
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.isSettingUpSiri = false
+                if ready {
+                    log("Siri: opening \(dest.path) in Apple Shortcuts")
+                    NSWorkspace.shared.open(dest)
+                    self.showToast("Click 'Add Shortcut' in Shortcuts, then allow scripts once")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in self?.checkSiriShortcutStatus() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in self?.checkSiriShortcutStatus() }
+                } else {
+                    log("Siri: failed to prepare Call-on-Phone.shortcut")
+                    self.showToast("Could not open shortcut — check your connection and try again")
+                }
+            }
+        }
+    }
+
+    func launchSiri() {
+        log("Siri: activating macOS Siri voice assistant")
+        let candidates = [
+            "/System/Applications/Siri.app",
+            "/System/Library/CoreServices/Siri.app"
+        ]
+        for path in candidates where FileManager.default.fileExists(atPath: path) {
+            let url = URL(fileURLWithPath: path)
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, err in
+                if let err = err {
+                    log("Siri: openApplication failed: \(err)")
+                }
+            }
+            return
+        }
+        showToast("Enable Siri in System Settings → Apple Intelligence & Siri")
     }
 
     // MARK: Call Actions & Overlay / Panel Transition

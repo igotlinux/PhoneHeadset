@@ -14,9 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         installEditMenu()
 
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Fixed square width prevents macOS from hiding the menu-bar icon behind the MacBook notch
+        // when the system orange Microphone indicator appears during a call.
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let btn = statusItem.button {
-            btn.image = NSImage(systemSymbolName: "phone.fill", accessibilityDescription: "Phone Headset")
+            btn.image = makeStatusIcon(symbol: "phone")
+            btn.imagePosition = .imageOnly
             btn.target = self
             btn.action = #selector(togglePanel(_:))
         }
@@ -42,6 +45,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         state.start()
         refreshStatusIcon()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersChanged),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+
+    @objc private func screenParametersChanged() {
+        state.updateLayout(for: statusItem.button?.window?.screen ?? NSScreen.main)
+        refreshStatusIcon()
+        callHUD.update(state: state)
     }
 
     /// Enables native Cmd+V / Cmd+C / Cmd+X / Cmd+A inside TextFields for menu-bar-only LSUIElement apps.
@@ -71,23 +87,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.shutdown()
     }
 
+    /// Safely resolves macOS 13+ SF Symbols with guaranteed fallback and optional palette colors (never nil).
+    private func makeStatusIcon(symbol: String, fallback: String = "phone.fill", palette: [NSColor]? = nil) -> NSImage? {
+        let base = NSImage(systemSymbolName: symbol, accessibilityDescription: "Phone Headset")
+            ?? NSImage(systemSymbolName: fallback, accessibilityDescription: "Phone Headset")
+        guard let img = base else { return nil }
+        if let colors = palette, !colors.isEmpty {
+            let cfg = NSImage.SymbolConfiguration(paletteColors: colors)
+            if let tinted = img.withSymbolConfiguration(cfg) {
+                tinted.isTemplate = false
+                return tinted
+            }
+        }
+        img.isTemplate = true
+        return img
+    }
+
     func refreshStatusIcon() {
         guard let btn = statusItem.button else { return }
+        let screen = btn.window?.screen ?? NSScreen.main
+        state.updateLayout(for: screen)
+        let compactBar = state.layout.isCompactMenuBar
+
         if state.pendingPairRequest != nil {
-            btn.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: "Pairing Request")
-            btn.title = " Pair?"
+            btn.image = makeStatusIcon(symbol: "lock.shield.fill")
+            btn.title = compactBar ? "" : " Pair?"
+            btn.imagePosition = compactBar ? .imageOnly : .imageLeading
+            statusItem.length = compactBar ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            btn.toolTip = "Phone Headset — Confirm Bluetooth Pairing"
         } else if state.isRinging {
-            btn.image = NSImage(systemSymbolName: "phone.badge.waveform.fill", accessibilityDescription: "Incoming Call")
-            btn.title = " Ringing"
+            btn.image = makeStatusIcon(symbol: "phone.arrow.down.left.fill", palette: [.systemGreen])
+            btn.title = compactBar ? "" : " Ringing"
+            btn.imagePosition = compactBar ? .imageOnly : .imageLeading
+            statusItem.length = compactBar ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            btn.toolTip = "Phone Headset — Incoming Call (\(state.callerLabel))"
         } else if state.isInCall {
-            btn.image = NSImage(systemSymbolName: "phone.connection.fill", accessibilityDescription: "In Call")
-            btn.title = " In Call"
+            btn.image = makeStatusIcon(symbol: "phone.circle.fill", palette: [.white, .systemGreen])
+            btn.title = compactBar ? "" : " In Call"
+            btn.imagePosition = compactBar ? .imageOnly : .imageLeading
+            statusItem.length = compactBar ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            btn.toolTip = "Phone Headset — In Call (\(state.callerLabel))"
         } else if state.btConnected {
-            btn.image = NSImage(systemSymbolName: "phone.fill", accessibilityDescription: "Connected")
-            btn.title = " ✓"
-        } else {
-            btn.image = NSImage(systemSymbolName: "phone.fill", accessibilityDescription: "Phone Headset")
+            btn.image = makeStatusIcon(symbol: "phone.fill")
             btn.title = ""
+            btn.imagePosition = .imageOnly
+            statusItem.length = NSStatusItem.squareLength
+            btn.toolTip = "Phone Headset — Connected (\(state.displayPhoneName))"
+        } else {
+            btn.image = makeStatusIcon(symbol: "phone")
+            btn.title = ""
+            btn.imagePosition = .imageOnly
+            statusItem.length = NSStatusItem.squareLength
+            btn.toolTip = "Phone Headset — Bluetooth Off"
         }
     }
 

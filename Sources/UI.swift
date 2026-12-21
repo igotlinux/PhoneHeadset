@@ -212,6 +212,7 @@ struct MenuPopoverView: View {
     @State private var dialingRowId: String?
     @State private var pairPulse = false
     @State private var pastePulse = false
+    @State private var clearCachePulse = false
     @State private var syncSpinAngle: Double = 0
 
     init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
@@ -285,7 +286,7 @@ struct MenuPopoverView: View {
             }
         }
         .padding(16)
-        .frame(width: 360, height: 488)
+        .frame(width: state.layout.panelWidth, height: state.layout.panelHeight)
         .background(Theme.bg)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
@@ -805,7 +806,11 @@ struct MenuPopoverView: View {
 
     private var keypadTab: some View {
         let compact = state.shouldShowInPanelCallCard || state.pendingPairRequest != nil
-        let keyHeight: CGFloat = compact ? 34 : 44
+        let tallPanel = state.layout.panelHeight >= 520
+        let smallPanel = state.layout.panelHeight <= 455
+        let keyHeight: CGFloat = compact
+            ? (smallPanel ? 30 : 34)
+            : (tallPanel ? 48 : (smallPanel ? 38 : 44))
 
         return VStack(spacing: compact ? 6 : 10) {
             VStack(spacing: 3) {
@@ -949,7 +954,7 @@ struct MenuPopoverView: View {
 
                     if let addr = state.pairedPhoneAddr, !addr.isEmpty {
                         Divider().opacity(0.45)
-                        HStack {
+                        HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 5) {
                                     Text(state.pairedPhoneName ?? "Paired Phone")
@@ -965,19 +970,37 @@ struct MenuPopoverView: View {
                             }
                             Spacer()
                             Text(state.btConnected ? "Connected" : "Trusted")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 9.5, weight: .medium))
                                 .foregroundColor(state.btConnected ? .white : Theme.inkMuted)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(state.btConnected ? Theme.ink : Color.white)
                                 .overlay(Capsule().stroke(state.btConnected ? Color.clear : Theme.border, lineWidth: 1))
                                 .clipShape(Capsule())
+
+                            if state.btEnabled {
+                                Button(action: { state.forgetPairedPhone() }) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color.white)
+                                            .overlay(Circle().stroke(Theme.border, lineWidth: 1))
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundColor(Theme.callRed)
+                                            .allowsHitTesting(false)
+                                    }
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Circle())
+                                }
+                                .buttonStyle(TactileButtonStyle(scale: 0.90))
+                                .help("Forget paired phone")
+                            }
                         }
                     }
 
                     if state.btEnabled {
                         Divider().opacity(0.45)
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Button(action: {
                                 state.bt.startPairing()
                                 state.showToast("Pairing window open (90s) — verify 6-digit code on Mac & phone")
@@ -985,69 +1008,44 @@ struct MenuPopoverView: View {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { pairPulse = false }
                             }) {
                                 ZStack {
-                                    Capsule()
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(Color.white)
-                                        .overlay(Capsule().stroke(Theme.borderStrong, lineWidth: 1))
+                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
                                     HStack(spacing: 5) {
                                         Image(systemName: pairPulse ? "checkmark" : "antenna.radiowaves.left.and.right")
-                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .font(.system(size: 10, weight: .semibold))
                                         Text(pairPulse ? "Discoverable" : "Pair New")
-                                            .font(.system(size: 10.5, weight: .medium))
+                                            .font(.system(size: 11, weight: .medium))
                                     }
                                     .foregroundColor(Theme.ink)
-                                    .padding(.horizontal, 11)
                                     .allowsHitTesting(false)
                                 }
-                                .fixedSize(horizontal: true, vertical: false)
-                                .frame(height: 26)
-                                .contentShape(Capsule())
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 30)
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(TactileButtonStyle())
 
                             if state.btConnected {
                                 Button(action: { state.syncPhoneDirectory() }) {
                                     ZStack {
-                                        Capsule().fill(Theme.ink)
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ink)
                                         HStack(spacing: 5) {
                                             Image(systemName: "arrow.clockwise")
-                                                .font(.system(size: 9.5, weight: .semibold))
+                                                .font(.system(size: 10, weight: .semibold))
                                                 .rotationEffect(.degrees(syncSpinAngle))
                                             Text(state.isSyncingContacts ? "Syncing…" : "Sync Contacts")
-                                                .font(.system(size: 10.5, weight: .medium))
+                                                .font(.system(size: 11, weight: .medium))
                                         }
                                         .foregroundColor(.white)
-                                        .padding(.horizontal, 11)
                                         .allowsHitTesting(false)
                                     }
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .frame(height: 26)
-                                    .contentShape(Capsule())
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 30)
+                                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 .buttonStyle(TactileButtonStyle(enabled: !state.isSyncingContacts))
                                 .disabled(state.isSyncingContacts)
-                            }
-
-                            Spacer()
-
-                            if state.pairedPhoneAddr != nil {
-                                Button(action: { state.forgetPairedPhone() }) {
-                                    ZStack {
-                                        Capsule().fill(Color.white.opacity(0.001))
-                                        HStack(spacing: 3) {
-                                            Image(systemName: "trash")
-                                                .font(.system(size: 9.5, weight: .medium))
-                                            Text("Forget")
-                                                .font(.system(size: 10.5, weight: .medium))
-                                        }
-                                        .foregroundColor(Theme.callRed)
-                                        .padding(.horizontal, 8)
-                                        .allowsHitTesting(false)
-                                    }
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .frame(height: 26)
-                                    .contentShape(Capsule())
-                                }
-                                .buttonStyle(TactileButtonStyle())
                             }
                         }
                     }
@@ -1104,37 +1102,100 @@ struct MenuPopoverView: View {
                     .tracking(0.6)
                     .foregroundColor(Theme.inkSubtle)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Say \"Hey Siri, Call on Phone\"")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Theme.ink)
-                    Text("Matches your Bluetooth-synced contacts phonetically and dials over HFP using your Mac mic & speaker.")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Theme.inkMuted)
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Say \"Hey Siri, Call on Phone\"")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                            Text("Phonetically matches your Bluetooth contacts and dials over HFP.")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(Theme.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 6)
+                        Text(state.siriShortcutInstalled ? "Installed" : "Not Set Up")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(state.siriShortcutInstalled ? .white : Theme.inkMuted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(state.siriShortcutInstalled ? Theme.ink : Color.white)
+                            .overlay(Capsule().stroke(state.siriShortcutInstalled ? Color.clear : Theme.border, lineWidth: 1))
+                            .clipShape(Capsule())
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(action: { state.setupSiriShortcut() }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(state.siriShortcutInstalled ? Color.white : Theme.ink)
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(state.siriShortcutInstalled ? Theme.borderStrong : Color.clear, lineWidth: 1))
+                                HStack(spacing: 5) {
+                                    Image(systemName: state.isSettingUpSiri ? "arrow.clockwise" : (state.siriShortcutInstalled ? "arrow.down.circle" : "mic.badge.plus"))
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(state.isSettingUpSiri ? "Opening…" : (state.siriShortcutInstalled ? "Reinstall" : "Setup Siri Shortcut"))
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(state.siriShortcutInstalled ? Theme.ink : .white)
+                                .allowsHitTesting(false)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle(enabled: !state.isSettingUpSiri))
+                        .disabled(state.isSettingUpSiri)
+
+                        if state.siriShortcutInstalled {
+                            Button(action: { state.launchSiri() }) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ink)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "waveform")
+                                            .font(.system(size: 10, weight: .semibold))
+                                        Text("Ask Siri")
+                                            .font(.system(size: 11, weight: .medium))
+                                    }
+                                    .foregroundColor(.white)
+                                    .allowsHitTesting(false)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 30)
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(TactileButtonStyle())
+                            .help("Opens Siri — say \"Call on Phone\"")
+                        }
+                    }
+
+                    Text("Enable once in Shortcuts → Settings → Advanced → Allow Running Scripts.")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.inkSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onAppear { state.checkSiriShortcutStatus() }
 
                 Text("APP & TOOLS")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundColor(Theme.inkSubtle)
 
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
                         Button(action: { state.previewIncomingCall() }) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(Color.white)
                                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
-                                HStack(spacing: 6) {
+                                HStack(spacing: 5) {
                                     Image(systemName: "bell.badge")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 10.5, weight: .medium))
                                     Text("Test Call Popup")
-                                        .font(.system(size: 11.5, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium))
                                 }
                                 .foregroundColor(Theme.ink)
                                 .allowsHitTesting(false)
@@ -1150,11 +1211,11 @@ struct MenuPopoverView: View {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(Color.white)
                                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
-                                HStack(spacing: 6) {
+                                HStack(spacing: 5) {
                                     Image(systemName: "doc.text")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 10.5, weight: .medium))
                                     Text("View Log")
-                                        .font(.system(size: 11.5, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium))
                                 }
                                 .foregroundColor(Theme.ink)
                                 .allowsHitTesting(false)
@@ -1166,25 +1227,55 @@ struct MenuPopoverView: View {
                         .buttonStyle(TactileButtonStyle())
                     }
 
-                    Button(action: onQuit) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.white)
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
-                            HStack(spacing: 6) {
-                                Image(systemName: "power")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("Quit Phone Headset")
-                                    .font(.system(size: 11.5, weight: .medium))
+                    HStack(spacing: 8) {
+                        let hasSavedDirectory = !state.contacts.isEmpty || !state.recents.isEmpty
+                        Button(action: {
+                            state.clearSavedContacts()
+                            clearCachePulse = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { clearCachePulse = false }
+                        }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.white)
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                                HStack(spacing: 5) {
+                                    Image(systemName: clearCachePulse ? "checkmark" : "trash")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                    Text(clearCachePulse ? "Cleared" :
+                                         hasSavedDirectory ? "Clear (\(state.contacts.count))" : "Empty")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(clearCachePulse ? Theme.callGreen : (hasSavedDirectory ? Theme.ink : Theme.inkSubtle))
+                                .allowsHitTesting(false)
                             }
-                            .foregroundColor(Theme.callRed)
-                            .allowsHitTesting(false)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .buttonStyle(TactileButtonStyle(enabled: hasSavedDirectory))
+                        .disabled(!hasSavedDirectory)
+                        .help("Clear saved contacts and recent calls from Mac")
+
+                        Button(action: onQuit) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.white)
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                                HStack(spacing: 5) {
+                                    Image(systemName: "power")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                    Text("Quit App")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(Theme.callRed)
+                                .allowsHitTesting(false)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle())
                     }
-                    .buttonStyle(TactileButtonStyle())
                 }
                 .padding(10)
                 .background(Theme.surface)
@@ -1289,7 +1380,7 @@ struct FloatingCallBannerView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .frame(width: 356, height: 78)
+            .frame(width: state.layout.hudCardWidth, height: state.layout.hudCardHeight)
             .background(Theme.bg)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
@@ -1318,7 +1409,7 @@ struct FloatingCallBannerView: View {
             .animation(.easeOut(duration: 0.14), value: isHovering)
             .help("Move call controls into menu panel")
         }
-        .frame(width: 363, height: 85, alignment: .topLeading)
+        .frame(width: state.layout.hudWindowWidth, height: state.layout.hudWindowHeight, alignment: .topLeading)
         .environment(\.colorScheme, .light)
         .onHover { isHovering = $0 }
     }
@@ -1343,9 +1434,12 @@ final class FloatingCallHUD {
     }
 
     private func show(state: AppState) {
+        let screen = NSScreen.main
+        state.updateLayout(for: screen)
+        let lay = state.layout
         if panel == nil {
             let p = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 363, height: 85),
+                contentRect: NSRect(x: 0, y: 0, width: lay.hudWindowWidth, height: lay.hudWindowHeight),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
@@ -1362,7 +1456,8 @@ final class FloatingCallHUD {
             }))
             panel = p
         }
-        if let screen = NSScreen.main, let p = panel {
+        if let screen = screen, let p = panel {
+            p.setContentSize(NSSize(width: lay.hudWindowWidth, height: lay.hudWindowHeight))
             let vf = screen.visibleFrame
             let x = vf.maxX - p.frame.width - 12
             let y = vf.maxY - p.frame.height - 8
@@ -1392,8 +1487,9 @@ final class MenuPanelController {
     var isShown: Bool { panel.isVisible }
 
     init(rootView: MenuPopoverView) {
+        let lay = AppState.shared.layout
         panel = KeyablePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 488),
+            contentRect: NSRect(x: 0, y: 0, width: lay.panelWidth, height: lay.panelHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -1413,9 +1509,13 @@ final class MenuPanelController {
 
     func show(relativeTo button: NSStatusBarButton) {
         let screen = button.window?.screen ?? NSScreen.main
+        AppState.shared.updateLayout(for: screen)
+        let lay = AppState.shared.layout
+        panel.setContentSize(NSSize(width: lay.panelWidth, height: lay.panelHeight))
+
         if let vf = screen?.visibleFrame {
-            let panelW = panel.frame.width
-            let panelH = panel.frame.height
+            let panelW = lay.panelWidth
+            let panelH = lay.panelHeight
             let btnMidX = button.window?.frame.midX ?? (vf.maxX - panelW / 2 - 12)
             let x = min(max(btnMidX - panelW / 2, vf.minX + 8), vf.maxX - panelW - 8)
             let y = vf.maxY - panelH - 4

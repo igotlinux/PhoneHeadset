@@ -57,6 +57,10 @@ cp Info.plist "$APP/Contents/Info.plist"
 if [[ -f "Assets/AppIcon.icns" ]]; then
   cp "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
+if [[ -f "Assets/Call-on-Phone.shortcut" ]]; then
+  cp "Assets/Call-on-Phone.shortcut" "$APP/Contents/Resources/Call-on-Phone.shortcut"
+  chmod 644 "$APP/Contents/Resources/Call-on-Phone.shortcut"
+fi
 
 # Build Skywalk + BTstack Bluetooth HFP/PBAP helper (phoneheadset-bt)
 if [[ ! -d "third_party/btstack" ]]; then

@@ -8,10 +8,11 @@ import {
   Mic,
   Phone,
   Users,
-  Bluetooth,
+  ShieldCheck,
   ChevronDown,
   Copy,
   Check,
+  Minus,
   AlertTriangle,
 } from 'lucide-react';
 
@@ -20,18 +21,65 @@ const REPO_URL = 'https://github.com/igotlinux/PhoneHeadset';
 const RELEASE_URL = `${REPO_URL}/releases/latest`;
 const VIDEO_URL = 'https://meez.design/web/media/ext/a9e8d581015638ec.mp4';
 
+const COMPARISON_ROWS = [
+  {
+    feature: 'Speak through MacBook mic on Android cellular calls',
+    ours: 'Full-duplex + AEC',
+    others: 'Not supported',
+    scrcpy: 'Not supported',
+  },
+  {
+    feature: 'Use wired headphones or USB mic plugged into Mac',
+    ours: 'Yes',
+    others: 'No',
+    scrcpy: 'Speaker only',
+  },
+  {
+    feature: 'Hear caller on Mac speakers (zero phone double-audio)',
+    ours: 'Native HFP',
+    others: 'No',
+    scrcpy: 'Workaround only',
+  },
+  {
+    feature: 'Sync full Contacts & Recents without USB debugging',
+    ours: 'Bluetooth PBAP',
+    others: 'App + Wi-Fi',
+    scrcpy: 'Blocked on MIUI/HyperOS',
+  },
+  {
+    feature: 'Zero USB dongle, zero root, zero SIP disable',
+    ours: 'Built-in BT chip',
+    others: 'Yes',
+    scrcpy: 'Requires ADB',
+  },
+  {
+    feature: '6-digit mutual Bluetooth pairing confirmation',
+    ours: 'MITM-protected',
+    others: 'Local Wi-Fi',
+    scrcpy: 'Open TCP ADB',
+  },
+];
+
 const FAQS = [
   {
-    q: 'Can I use my MacBook microphone and wired headphones for Android phone calls?',
-    a: 'Yes. Phone Headset runs a native Bluetooth Hands-Free (HFP) stack directly on your Apple Silicon MacBook’s built-in Bluetooth chip with CoreAudio VoiceProcessingIO acoustic echo cancellation, giving you full-duplex Mac mic (or any wired headset plugged into your Mac) and speaker audio on cellular calls—with no USB dongle, no root, and no SIP changes.',
+    q: 'Can I actually use my MacBook microphone for Android phone calls?',
+    a: 'Yes. Most Mac apps for Android can only show call alerts or mirror speaker audio one-way, leaving you stuck talking into your phone. Phone Headset runs a real Bluetooth Hands-Free (HFP) stack directly on your Apple Silicon MacBook’s built-in Bluetooth chip with CoreAudio VoiceProcessingIO echo cancellation—so callers hear your MacBook mic (or any wired headset plugged into your Mac) clearly on real cellular calls.',
+  },
+  {
+    q: 'Why can’t other Android-to-Mac tools use the MacBook mic on calls?',
+    a: 'Apple blocks third-party macOS apps from opening phone call audio (Bluetooth HFP SCO) through the system Bluetooth daemon, and unrooted Android does not allow injecting an external mic over USB or Wi-Fi. Phone Headset solves this in clean userspace by temporarily driving your MacBook’s built-in Bluetooth controller directly via Skywalk and BTstack—with zero USB dongles, zero root, and zero SIP changes.',
   },
   {
     q: 'Do I need a USB cable, Developer Options, or Wi-Fi setup?',
-    a: 'No. Version 2.0 works 100% over Bluetooth. Just click Connect in the menu bar and pair PhoneHeadset in your phone’s normal Bluetooth settings. Your contacts, recent calls, caller ID, keypad, and full-duplex call audio all work over standard Bluetooth (HFP + PBAP) across Android brands including Nothing, Samsung, Pixel, OnePlus, and Xiaomi/Redmi.',
+    a: 'No. Version 2 works 100% over standard Bluetooth. Click Connect in the menu bar, pair PhoneHeadset in your phone’s normal Bluetooth settings, and confirm the 6-digit code on both screens. Contacts, recent calls, caller ID, keypad, and full-duplex call audio work across Nothing, Samsung, Pixel, OnePlus, and Xiaomi/Redmi.',
+  },
+  {
+    q: 'Is it secure against nearby Bluetooth devices trying to connect?',
+    a: 'Yes. Pairing requires MITM-protected 6-digit Numeric Comparison on both your Mac and Android. Once paired to your phone, Phone Headset stays hidden (non-discoverable) and automatically blocks unsolicited pairing or connection requests.',
   },
   {
     q: 'Why does macOS Bluetooth pause while Phone Headset is connected?',
-    a: 'Apple blocks standard macOS apps from opening phone call audio (HFP SCO) through the system Bluetooth daemon. Phone Headset temporarily takes clean userspace ownership of your Mac’s built-in Bluetooth controller while connected, and automatically restores macOS system Bluetooth the moment you toggle off or quit.',
+    a: 'Direct userspace access to the built-in Bluetooth controller requires temporarily pausing macOS system Bluetooth while Headset Mode is active. Switching Headset Mode off or quitting restores macOS Bluetooth immediately.',
   },
   {
     q: 'Is Phone Headset free and private?',
@@ -95,8 +143,8 @@ export default function App() {
             </button>
 
             <div className="nav-tags">
-              <span>Pure Bluetooth</span>
-              <span>Mac Mic + Speaker</span>
+              <span>Real Mac Mic</span>
+              <span>Built-In Bluetooth</span>
             </div>
           </div>
 
@@ -128,6 +176,10 @@ export default function App() {
             >
               <a className="menu-link" href="#features" onClick={(e) => { e.preventDefault(); scrollTo('features'); }}>
                 <span>Features</span>
+                <ArrowUpRight size={14} />
+              </a>
+              <a className="menu-link" href="#compare" onClick={(e) => { e.preventDefault(); scrollTo('compare'); }}>
+                <span>Why Real Mac Mic</span>
                 <ArrowUpRight size={14} />
               </a>
               <a className="menu-link" href="#screenshots" onClick={(e) => { e.preventDefault(); scrollTo('screenshots'); }}>
@@ -180,7 +232,7 @@ export default function App() {
                 transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
               >
                 <div className="dot" />
-                <span>v2.0 — Pure Bluetooth Mac headset for Android</span>
+                <span>Real MacBook mic &amp; speakers on Android calls — zero dongles</span>
               </motion.div>
 
               <motion.h1
@@ -189,8 +241,8 @@ export default function App() {
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.8, delay: 0.8, ease: EASE }}
               >
-                <div>One Mac, Every</div>
-                <div>Call. Pure Bluetooth.</div>
+                <div>Talk on Android</div>
+                <div>With Your Mac Mic.</div>
               </motion.h1>
 
               <motion.div
@@ -203,8 +255,8 @@ export default function App() {
                   <Download size={14} />
                   <span>Download for Mac</span>
                 </a>
-                <button className="btn-outline" onClick={() => scrollTo('setup')}>
-                  How It Works
+                <button className="btn-outline" onClick={() => scrollTo('compare')}>
+                  Why It's Different
                 </button>
               </motion.div>
 
@@ -223,7 +275,7 @@ export default function App() {
             </div>
 
             <div className="footer-tags">
-              <button className="tag-button" onClick={() => scrollTo('features')}>Mac Mic &amp; Speaker</button>
+              <button className="tag-button" onClick={() => scrollTo('compare')}>Mac Mic + Wired Headset</button>
               <button className="tag-button" onClick={() => scrollTo('screenshots')}>Bluetooth Contacts</button>
               <button className="tag-button" onClick={() => scrollTo('technical')}>Siri Shortcuts</button>
             </div>
@@ -234,44 +286,93 @@ export default function App() {
       {/* === FEATURES (NON-TECH FRIENDLY) === */}
       <section className="section" id="features">
         <div className="section-inner">
-          <div className="section-kicker">Everyday Simplicity</div>
-          <h2 className="section-title">Your Android phone, right inside your Mac menu bar.</h2>
+          <div className="section-kicker">Full-Duplex Bluetooth Calls</div>
+          <h2 className="section-title">Answer and actually speak from your MacBook.</h2>
           <p className="section-desc">
-            Zero cables, zero USB debugging, zero Wi-Fi setup, and zero extra hardware. Pair over normal Bluetooth once and take real cellular calls straight from your Mac.
+            Other Mac-to-Android utilities stop at call notifications or one-way speaker audio. Phone Headset turns your MacBook into a genuine Bluetooth headset so your Mac mic—or any wired headphones plugged into your Mac—works on real cellular calls.
           </p>
 
           <div className="features-grid">
             <div className="feature-card">
               <div className="feature-icon"><Mic size={16} /></div>
-              <h3>Talk with your Mac mic or wired headphones</h3>
+              <h3>Real MacBook mic &amp; wired headphone support</h3>
               <p>
-                Full-duplex Bluetooth Hands-Free audio with Apple VoiceProcessingIO acoustic echo cancellation. Speak through your MacBook microphone or any wired headset plugged into your Mac, and hear callers clearly with zero phone double-audio.
+                Full-duplex Bluetooth Hands-Free (HFP) audio with Apple VoiceProcessingIO acoustic echo cancellation. Speak naturally through your MacBook microphone, a desktop USB mic, or wired headphones—no USB Bluetooth dongle, no root, and no SIP changes.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Phone size={16} /></div>
-              <h3>Floating call banner with Apple ringtones</h3>
+              <h3>Floating call HUD with Apple ringtones</h3>
               <p>
-                Incoming calls pop up cleanly in the top-right corner of your Mac with the caller's real name, native Mac ringtones (Reflection, Opening, Marimba), one-click Answer or Decline, and a live call timer.
+                Incoming calls pop up cleanly at the top-right corner of your Mac with the caller's name, native Mac ringtones (Reflection, Opening, Marimba), one-click Answer or Decline, or click top-left X to dock call controls into the menu panel without hanging up.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Users size={16} /></div>
-              <h3>Contacts, Recents, and live DTMF Keypad</h3>
+              <h3>Bluetooth Contacts, Recents &amp; Paste-Ready Keypad</h3>
               <p>
-                Syncs your full phonebook and recent call history directly over Bluetooth PBAP—working across Samsung, Pixel, Nothing, OnePlus, and Xiaomi/Redmi without Developer Options. Dial numbers or tap keypad tones during calls.
+                Syncs your full phonebook and recent call history directly over Bluetooth PBAP—working across Samsung, Pixel, Nothing, OnePlus, and Xiaomi/Redmi without USB debugging. Paste numbers with Cmd+V or the Paste button, and tap live DTMF tones during calls.
               </p>
             </div>
 
             <div className="feature-card">
-              <div className="feature-icon"><Bluetooth size={16} /></div>
-              <h3>Built-in Bluetooth and real Siri voice dialing</h3>
+              <div className="feature-icon"><ShieldCheck size={16} /></div>
+              <h3>6-digit mutual pairing security &amp; Siri voice dialing</h3>
               <p>
-                Runs directly on your MacBook's built-in Bluetooth chip and pairs with a ready-to-import Apple Shortcut so you can say "Hey Siri, Call on Phone"—with phonetic matching and Siri asking "Which one?" when multiple contacts match.
+                Requires MITM-protected 6-digit code confirmation on both Mac and Android, stays hidden once paired, and blocks unknown devices. Pair with the included Apple Shortcut to say "Hey Siri, Call on Phone" with on-device phonetic contact matching.
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* === COMPARISON: WHY PHONE HEADSET IS DIFFERENT === */}
+      <section className="section" id="compare">
+        <div className="section-inner">
+          <div className="section-kicker">The Missing Piece</div>
+          <h2 className="section-title">Most tools can pick up a call. Almost none let you use your Mac's mic.</h2>
+          <p className="section-desc">
+            macOS restricts phone HFP audio on the system Bluetooth stack and unrooted Android blocks ADB mic injection. Phone Headset runs a clean userspace Bluetooth stack on your Mac's own chip so two-way cellular voice actually works.
+          </p>
+
+          <div className="compare-wrap">
+            <table className="compare-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th className="compare-ours-col">Phone Headset</th>
+                  <th>KDE Connect / AirDroid</th>
+                  <th>scrcpy Audio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARISON_ROWS.map((row) => (
+                  <tr key={row.feature}>
+                    <td className="compare-feature">{row.feature}</td>
+                    <td className="compare-ours">
+                      <span className="compare-pill">
+                        <Check size={12} strokeWidth={2.5} />
+                        <span>{row.ours}</span>
+                      </span>
+                    </td>
+                    <td className="compare-muted">
+                      <span className="compare-muted-inline">
+                        <Minus size={12} />
+                        <span>{row.others}</span>
+                      </span>
+                    </td>
+                    <td className="compare-muted">
+                      <span className="compare-muted-inline">
+                        <Minus size={12} />
+                        <span>{row.scrcpy}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -291,11 +392,11 @@ export default function App() {
               <div className="shot-label"><strong>Contacts</strong> — Bluetooth PBAP sync with instant search and one-click calling</div>
             </div>
             <div className="shot-card">
-              <img src="./screenshots/keypad.png" alt="PhoneHeadset Keypad tab" />
+              <img src="./screenshots/keypad.png" alt="PhoneHeadset Keypad tab with clipboard paste" />
               <div className="shot-label"><strong>Keypad</strong> — Full dial pad with clipboard paste, live contact matching, and in-call DTMF</div>
             </div>
             <div className="shot-card">
-              <img src="./screenshots/bluetooth.png" alt="PhoneHeadset Settings tab" />
+              <img src="./screenshots/bluetooth.png" alt="PhoneHeadset Settings tab with 6-digit Bluetooth security" />
               <div className="shot-label"><strong>Settings</strong> — 6-digit mutual Bluetooth pairing security, PBAP sync, ringtones, and tools</div>
             </div>
           </div>
@@ -303,10 +404,10 @@ export default function App() {
           <div className="hud-row">
             <div className="shot-card">
               <img src="./screenshots/incoming-call.png" alt="Floating incoming call popup on Mac" />
-              <div className="shot-label"><strong>Incoming Call HUD</strong> — Answer, decline, or hover top-left to dismiss</div>
+              <div className="shot-label"><strong>Incoming Call HUD</strong> — Answer, decline, or hover top-left X to dock into panel</div>
             </div>
             <div className="shot-card">
-              <img src="./screenshots/active-call.png" alt="Floating active call HUD on Mac" />
+              <img src="./screenshots/active-call.png" alt="Floating active call HUD with Mac mic active" />
               <div className="shot-label"><strong>Active Call HUD</strong> — Live timer with Mac mic &amp; speaker active</div>
             </div>
           </div>
@@ -340,15 +441,15 @@ export default function App() {
 
             <div className="step-card">
               <div className="step-badge">2</div>
-              <h3>Pair over normal Bluetooth</h3>
+              <h3>Pair with 6-digit confirmation</h3>
               <p>
-                Click the phone icon in your Mac's menu bar and press Connect. On your phone, open Bluetooth settings, pair with "PhoneHeadset", and tap Allow when prompted for Contact Sharing.
+                Grant Microphone &amp; Bluetooth access on launch, click Connect in the menu bar, select "PhoneHeadset" in Android Bluetooth settings, confirm the matching 6-digit code on both screens, and allow Contact Sharing.
               </p>
             </div>
 
             <div className="step-card">
               <div className="step-badge">3</div>
-              <h3>Call from Mac or Siri</h3>
+              <h3>Talk using your Mac mic or Siri</h3>
               <p>
                 Your contacts and recent calls sync automatically over Bluetooth. Want hands-free voice dialing? Add the signed Siri Shortcut below and enable "Allow Running Scripts" once in Shortcuts → Settings → Advanced.
               </p>
@@ -371,7 +472,7 @@ export default function App() {
                 <strong>Pauses macOS Bluetooth while connected:</strong> Because macOS blocks third-party apps from opening Bluetooth HFP call audio through the system daemon, Phone Headset temporarily takes direct userspace control of your MacBook's built-in Bluetooth chip (Apple Silicon Macs with Broadcom Skywalk) while connected. Turning off Headset Mode or quitting restores macOS Bluetooth immediately.
               </li>
               <li>
-                <strong>Wired headset support:</strong> Because macOS Bluetooth is paused while Headset Mode is active, use your MacBook's built-in mic and speakers—or plug in any wired 3.5 mm or USB-C headphones/mic—for crystal-clear calls.
+                <strong>Wired headset &amp; USB mic support:</strong> Because macOS Bluetooth is paused while Headset Mode is active, use your MacBook's built-in mic and speakers—or plug in any wired 3.5 mm / USB-C headset or USB microphone—for crystal-clear calls.
               </li>
               <li>
                 <strong>First-launch macOS Gatekeeper notice:</strong> If you download the DMG manually instead of using the one-line installer, right-click PhoneHeadset.app and choose Open on first launch.
@@ -387,7 +488,7 @@ export default function App() {
           <div className="section-kicker">Under The Hood</div>
           <h2 className="section-title">Technical details &amp; source build.</h2>
           <p className="section-desc">
-            Inspect the userspace Bluetooth stack, Skywalk transport, PBAP parser, and build commands.
+            Inspect the userspace Bluetooth stack, Skywalk transport, PBAP parser, mutual SSP security, and build commands.
           </p>
 
           <button className="btn-outline" onClick={() => setTechOpen((v) => !v)}>
@@ -421,11 +522,11 @@ export default function App() {
                   </div>
 
                   <div className="tech-card">
-                    <h4>HFP Hands-Free + CoreAudio AEC</h4>
+                    <h4>HFP Hands-Free + CoreAudio AEC + SSP Security</h4>
                     <ul>
                       <li>Powered by open-source <strong>BTstack (BSD-3-Clause)</strong> implementing HFP 1.7 Hands-Free (mSBC 16 kHz wideband &amp; CVSD 8 kHz + packet loss concealment).</li>
                       <li>Full-duplex macOS <code>kAudioUnitSubType_VoiceProcessingIO</code> bridge with hardware-accelerated Acoustic Echo Cancellation, automatic gain control, and lock-free ring buffers.</li>
-                      <li>Supports caller ID (<code>+CLIP</code>), call state indicators (<code>+CIEV</code> / <code>+CLCC</code>), dialing, answering, hangup, and live in-call DTMF (<code>AT+VTS</code>).</li>
+                      <li>Enforces <code>SSP_IO_CAPABILITY_DISPLAY_YES_NO</code> MITM-protected 6-digit Numeric Comparison, rejects legacy PIN pairing, and stays non-discoverable once bonded.</li>
                     </ul>
                   </div>
 
@@ -472,7 +573,7 @@ cd PhoneHeadset
       <section className="section" id="faq">
         <div className="section-inner">
           <div className="section-kicker">Questions</div>
-          <h2 className="section-title">Using Android calls on MacBook — FAQ.</h2>
+          <h2 className="section-title">Using your MacBook mic for Android calls — FAQ.</h2>
           <div className="faq-grid">
             {FAQS.map((item) => (
               <div className="faq-card" key={item.q}>

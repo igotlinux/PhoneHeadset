@@ -1,8 +1,10 @@
-# Phone Headset for macOS
+# Phone Headset — Use Your MacBook Mic & Speakers for Android Calls
 
-A lightweight, native macOS menu-bar Bluetooth Phone app for Android. Turn your MacBook into a full-duplex **Bluetooth Hands-Free headset** using your Mac's **built-in microphone (or wired headphones) and speakers**, sync your **Contacts & Recent Calls over Bluetooth (PBAP)**, dial from a Mac keypad with live DTMF tones, answer incoming calls from a floating HUD, and dial hands-free with **Siri**.
+**Finally talk on real Android cellular calls using your MacBook's built-in microphone (or wired headphones) and speakers — over pure built-in Bluetooth.**
 
-Zero cables · Zero USB debugging · Zero Wi-Fi setup · Zero Homebrew dependencies.
+Most macOS tools for Android (KDE Connect, AirDroid, `scrcpy`, Pushbullet) can show call notifications or mirror audio one-way, **but none of them let you use your MacBook's microphone on an Android phone call**. Modern macOS blocks third-party apps from opening Bluetooth HFP phone-call audio (`kIOReturnUnsupported`), and unrooted Android blocks injecting external mic audio over USB or Wi-Fi.
+
+**Phone Headset solves this** by running a clean-room userspace Bluetooth Hands-Free (HFP) + Phonebook Access (PBAP) stack directly on your Apple Silicon MacBook's built-in Bluetooth chip — **zero USB dongles, zero root, zero SIP changes, zero ADB, zero cables**.
 
 **[Website & Download](https://igotlinux.github.io/PhoneHeadset/)** · **[Latest Release (.dmg)](https://github.com/igotlinux/PhoneHeadset/releases/latest)**
 
@@ -16,27 +18,40 @@ Zero cables · Zero USB debugging · Zero Wi-Fi setup · Zero Homebrew dependenc
   <img src="web/public/screenshots/active-call.png" width="380" alt="Floating Active Call HUD" />
 </p>
 
+## Why Phone Headset vs. Other Mac-to-Android Call Tools
+
+| Capability | Phone Headset (v2.0+) | KDE Connect / AirDroid | `scrcpy` Audio | Built-in macOS Bluetooth |
+|---|:---:|:---:|:---:|:---:|
+| **Speak through MacBook mic on cellular calls** | **Yes (Full-Duplex + AEC)** | No | No | Blocked by macOS |
+| **Use wired headphones plugged into Mac for calls** | **Yes** | No | Speaker only | No |
+| **Hear caller on Mac speakers (no phone double-audio)** | **Yes** | No | Workaround only | No |
+| **Answer, decline, dial & live in-call DTMF from Mac** | **Yes** | Partial | No | No |
+| **Sync full Contacts & Recents without USB debugging** | **Yes (Bluetooth PBAP)** | Needs app/network | Blocked on Xiaomi/MIUI | No |
+| **No USB Bluetooth dongle, no root, no SIP disable** | **Yes** | Yes | Needs USB/Wi-Fi ADB | N/A |
+| **6-digit mutual Bluetooth pairing security** | **Yes (MITM-protected)** | Local Wi-Fi | Open TCP ADB | Yes |
+
 > [!NOTE]
-> **How built-in Bluetooth calling works without root or SIP changes:**
-> - **Pauses macOS Bluetooth while connected:** Modern macOS blocks third-party apps from opening Bluetooth HFP SCO phone-call audio through the system daemon (`kIOReturnUnsupported`). When you turn **Bluetooth Headset Mode** ON, Phone Headset temporarily takes clean userspace ownership of your Apple Silicon MacBook's built-in Bluetooth controller (via Skywalk `os_channel` + open-source [BTstack](https://github.com/bluekitchen/btstack)), and **automatically restores macOS system Bluetooth** the instant you switch off or quit.
-> - **Wired headphones supported:** While Headset Mode is ON, use your MacBook's built-in mic and speakers or any wired 3.5 mm / USB-C headset plugged into your Mac.
-> - **Ad-hoc signed (open source):** If downloading the DMG directly instead of the one-line installer, right-click `PhoneHeadset.app` → **Open** on first launch.
+> **How built-in Bluetooth mic & speaker audio works without root or SIP changes:**
+> - **Temporarily pauses macOS system Bluetooth while connected:** Because Apple blocks apps from opening Bluetooth HFP SCO phone-call channels through the macOS Bluetooth daemon (`kIOReturnUnsupported`), Phone Headset temporarily takes clean userspace ownership of your Apple Silicon MacBook's built-in Bluetooth controller (via XNU Skywalk `os_channel` + open-source [BTstack](https://github.com/bluekitchen/btstack)) while Headset Mode is ON, and **automatically restores macOS system Bluetooth** the instant you disconnect or quit.
+> - **Wired headset friendly:** While Headset Mode is ON, use your MacBook's built-in microphone and speakers or plug in any 3.5 mm / USB-C wired headphones or desktop USB mic.
+> - **Ad-hoc signed open-source build:** If downloading the DMG manually instead of using the one-line installer, right-click `PhoneHeadset.app` → **Open** on first launch.
 
 ## Features
 
-- **Full-Duplex Mac Mic + Speaker on Cellular Calls** — Speaks HFP Hands-Free (mSBC 16 kHz wideband & CVSD 8 kHz) directly over your MacBook's built-in Bluetooth chip, bridged to macOS `VoiceProcessingIO` with Acoustic Echo Cancellation (AEC). Works seamlessly with your Mac mic or wired headphones.
-- **Pure Bluetooth Contacts & Recent Calls Sync (PBAP)** — Automatically pulls your phonebook (`telecom/pb.vcf`) and call history (`telecom/cch.vcf`) over standard Bluetooth PBAP. Works across Nothing, Samsung, Pixel, OnePlus, Xiaomi/Redmi, and even iPhone — no USB debugging or OEM security workarounds.
-- **Mac Phone-Style Menu Bar Panel** — Anchored cleanly beneath the menu bar (notched MacBook safe) with four clean tabs:
+- **Real MacBook Microphone + Speaker on Android Cellular Calls** — Speaks Bluetooth HFP 1.7 Hands-Free (mSBC 16 kHz wideband & CVSD 8 kHz + packet loss concealment) directly over your MacBook's built-in Bluetooth radio, bridged to macOS `VoiceProcessingIO` with hardware-accelerated Acoustic Echo Cancellation (AEC). Works seamlessly with your MacBook's built-in mic, USB mics, or wired headphones.
+- **Pure Bluetooth Contacts & Recent Calls Sync (PBAP)** — Pulls your complete phonebook (`telecom/pb.vcf`) and recent call history (`telecom/cch.vcf`) over standard Bluetooth PBAP. Works across Nothing, Samsung, Pixel, OnePlus, Xiaomi/Redmi, and even iPhone — zero USB debugging and zero OEM permission blocks.
+- **Mutual 6-Digit Bluetooth Pairing Security** — Uses MITM-protected Bluetooth Numeric Comparison (`DISPLAY_YES_NO`). Both your Mac and phone display the same 6-digit code and require explicit mutual approval; once paired, your Mac stays hidden (non-discoverable) and automatically blocks unsolicited pairing/connection attempts.
+- **Mac Phone-Style Menu Bar Panel** — Anchored cleanly beneath the menu bar (notched MacBook safe) with four focused tabs:
   - **Contacts** — Instant search across all Bluetooth-synced contacts with one-click calling.
   - **Recents** — Incoming, outgoing, and missed call history with timestamps and one-click redial.
-  - **Keypad** — Full `0–9`, `*`, `#` dial pad with clipboard paste (`⌘V` or Paste button), live contact matching, and live in-call DTMF touch tones.
-  - **Settings** — One-click Connect/Disconnect, 6-digit mutual Bluetooth pairing confirmation (stays hidden once paired), Sync Contacts, Forget Phone, Apple ringtones, and App Tools (Test Call Popup, Log, Quit).
-- **Floating Incoming & Active Call HUD** — Pops up cleanly at the top-right corner of your Mac, resolves caller ID against your Bluetooth-synced contacts, plays native macOS ringtones (*Reflection*, *Opening*, *Radial*, *Marimba*, *Silk*, *Old Phone*, etc.), and lets you Answer, Decline, or Hang Up with a live timer.
-- **Real Siri Voice Dialing** — Ships with a ready-to-import signed Apple Shortcut (`Call-on-Phone.shortcut`) powered by on-device phonetic + recents-weighted contact matching (`PhoneHeadset --match`).
+  - **Keypad** — Full `0–9`, `*`, `#` dial pad with clipboard paste (`⌘V` or 1-click Paste button), live contact matching, and live in-call DTMF touch tones.
+  - **Settings** — One-click Connect/Disconnect, 6-digit mutual Bluetooth pairing, Sync Contacts, Forget Phone, built-in Apple ringtones, and App Tools (Test Call Popup, View Log, Quit).
+- **Floating Incoming & Active Call HUD** — Pops up cleanly at the top-right corner of your Mac, resolves caller ID against your Bluetooth-synced contacts, plays native macOS ringtones (*Reflection*, *Opening*, *Radial*, *Marimba*, *Silk*, *Old Phone*, etc.), lets you Answer/Decline/End on first click, or click top-left `✕` to dock call controls into the menu panel without hanging up.
+- **Real Siri Voice Dialing** — Ships with a signed Apple Shortcut (`Call-on-Phone.shortcut`) powered by on-device phonetic + recents-weighted contact matching (`PhoneHeadset --match`) so real Siri speaks and disambiguates contacts before dialing over Bluetooth.
 
 ## Quick Start
 
-### Option A: One-line install *(recommended — zero dependencies)*
+### Option A: One-line install *(recommended — zero Homebrew or USB dependencies)*
 ```bash
 curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
 ```
@@ -52,11 +67,12 @@ cd PhoneHeadset
 open /Applications/PhoneHeadset.app
 ```
 
-### Pairing your phone (10 seconds)
-1. Click the phone icon in your Mac's menu bar and press **Connect**.
-2. On your phone, open **Bluetooth settings** and pair with **`PhoneHeadset`**.
-3. Tap **Allow** if your phone asks to share contacts and call history (or enable **Contact sharing** in `PhoneHeadset`'s Bluetooth device settings).
-4. Done — future sessions auto-reconnect automatically.
+### Pairing your Android phone (10 seconds)
+1. Open **Phone Headset** (grant Microphone & Bluetooth access when prompted on launch) and click **Connect**.
+2. On your Android phone, open **Bluetooth settings** and tap **`PhoneHeadset`**.
+3. Confirm the **6-digit verification code** matches on both your Android phone and Mac, then click **Accept & Pair**.
+4. Tap **Allow** if Android asks to share contacts and call history (or enable **Contact sharing** in `PhoneHeadset`'s Bluetooth device settings).
+5. Done — future sessions auto-reconnect while staying hidden from nearby devices.
 
 ## Siri & Apple Shortcuts
 
@@ -78,11 +94,11 @@ Download and double-click **[Call-on-Phone.shortcut](Assets/Call-on-Phone.shortc
 ```
 PhoneHeadset/
 ├── Sources/
-│   ├── Core.swift                  # Pure Bluetooth HFP/PBAP manager, vCard 2.1/3.0 parser, SmartContactMatcher, AppState
-│   ├── UI.swift                    # Minimal B&W SwiftUI panel (Contacts, Recents, Keypad, Bluetooth) + Call HUD
-│   ├── main.swift                  # NSStatusItem entry point, URL handler, --match CLI & AppDelegate
+│   ├── Core.swift                  # Pure Bluetooth HFP/PBAP manager, mutual SSP security, vCard 2.1/3.0 parser, SmartContactMatcher
+│   ├── UI.swift                    # Minimal B&W SwiftUI panel (Contacts, Recents, Keypad, Settings) + Floating Call HUD
+│   ├── main.swift                  # NSStatusItem entry point, Edit menu (Cmd+V), URL handler, --match CLI & AppDelegate
 │   └── BTHelper/
-│       ├── main.c                  # BTstack HFP Hands-Free + PBAP Client helper (phoneheadset-bt)
+│       ├── main.c                  # BTstack HFP Hands-Free + PBAP Client + MITM Numeric Comparison helper (phoneheadset-bt)
 │       ├── skywalk_transport.c/.h  # Clean-room XNU Skywalk os_channel HCI/ACL/SCO transport
 │       ├── coreaudio_bridge.c/.h   # Full-duplex CoreAudio VoiceProcessingIO (AEC) audio bridge
 │       ├── btstack_config.h        # BTstack Classic + HFP mSBC/CVSD + PBAP GOEP/L2CAP ERTM config

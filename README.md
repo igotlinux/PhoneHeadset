@@ -9,7 +9,7 @@ Zero cables · Zero USB debugging · Zero Wi-Fi setup · Zero Homebrew dependenc
 <p align="center">
   <img src="web/public/screenshots/contacts.png" width="260" alt="Contacts tab" />
   <img src="web/public/screenshots/keypad.png" width="260" alt="Keypad tab" />
-  <img src="web/public/screenshots/bluetooth.png" width="260" alt="Bluetooth tab" />
+  <img src="web/public/screenshots/bluetooth.png" width="260" alt="Settings tab" />
 </p>
 <p align="center">
   <img src="web/public/screenshots/incoming-call.png" width="380" alt="Floating Incoming Call HUD" />
@@ -29,8 +29,8 @@ Zero cables · Zero USB debugging · Zero Wi-Fi setup · Zero Homebrew dependenc
 - **Mac Phone-Style Menu Bar Panel** — Anchored cleanly beneath the menu bar (notched MacBook safe) with four clean tabs:
   - **Contacts** — Instant search across all Bluetooth-synced contacts with one-click calling.
   - **Recents** — Incoming, outgoing, and missed call history with timestamps and one-click redial.
-  - **Keypad** — Full `0–9`, `*`, `#` dial pad with live contact matching and live in-call DTMF touch tones.
-  - **Bluetooth** — One-click Connect/Disconnect, Pair New Phone, Sync Contacts, Forget Phone, and Apple ringtone picker.
+  - **Keypad** — Full `0–9`, `*`, `#` dial pad with clipboard paste (`⌘V` or Paste button), live contact matching, and live in-call DTMF touch tones.
+  - **Settings** — One-click Connect/Disconnect, 6-digit mutual Bluetooth pairing confirmation (stays hidden once paired), Sync Contacts, Forget Phone, Apple ringtones, and App Tools (Test Call Popup, Log, Quit).
 - **Floating Incoming & Active Call HUD** — Pops up cleanly at the top-right corner of your Mac, resolves caller ID against your Bluetooth-synced contacts, plays native macOS ringtones (*Reflection*, *Opening*, *Radial*, *Marimba*, *Silk*, *Old Phone*, etc.), and lets you Answer, Decline, or Hang Up with a live timer.
 - **Real Siri Voice Dialing** — Ships with a ready-to-import signed Apple Shortcut (`Call-on-Phone.shortcut`) powered by on-device phonetic + recents-weighted contact matching (`PhoneHeadset --match`).
 
@@ -101,9 +101,9 @@ PhoneHeadset/
 
 ## Troubleshooting
 
-- Open **Log** at the bottom of the menu panel (or inspect `~/Library/Logs/PhoneHeadset.log`).
+- Open **Settings → View Log** (or inspect `~/Library/Logs/PhoneHeadset.log`).
 - If contacts didn't sync after pairing, open your phone's **Bluetooth → PhoneHeadset → Settings**, enable **Contact sharing**, then click **Sync Contacts** in Phone Headset.
-- To pair a different phone, open the **Bluetooth** tab and click **Forget** or **Pair New**.
+- To pair a different phone, open **Settings** and click **Forget** or **Pair New** (opens a 90-second pairing window with 6-digit mutual code confirmation).
 
 ## License
 

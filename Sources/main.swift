@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var logWindow: LogWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installEditMenu()
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem.button {
             btn.image = NSImage(systemSymbolName: "phone.fill", accessibilityDescription: "Phone Headset")
@@ -42,6 +44,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshStatusIcon()
     }
 
+    /// Enables native Cmd+V / Cmd+C / Cmd+X / Cmd+A inside TextFields for menu-bar-only LSUIElement apps.
+    private func installEditMenu() {
+        let mainMenu = NSMenu()
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+        NSApp.mainMenu = mainMenu
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             state.handleURL(url)
@@ -54,7 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func refreshStatusIcon() {
         guard let btn = statusItem.button else { return }
-        if state.isRinging {
+        if state.pendingPairRequest != nil {
+            btn.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: "Pairing Request")
+            btn.title = " Pair?"
+        } else if state.isRinging {
             btn.image = NSImage(systemSymbolName: "phone.badge.waveform.fill", accessibilityDescription: "Incoming Call")
             btn.title = " Ringing"
         } else if state.isInCall {

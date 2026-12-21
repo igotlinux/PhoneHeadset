@@ -292,11 +292,11 @@ export default function App() {
             </div>
             <div className="shot-card">
               <img src="./screenshots/keypad.png" alt="PhoneHeadset Keypad tab" />
-              <div className="shot-label"><strong>Keypad</strong> — Full dial pad with live contact matching and in-call DTMF</div>
+              <div className="shot-label"><strong>Keypad</strong> — Full dial pad with clipboard paste, live contact matching, and in-call DTMF</div>
             </div>
             <div className="shot-card">
-              <img src="./screenshots/bluetooth.png" alt="PhoneHeadset Bluetooth Headset tab" />
-              <div className="shot-label"><strong>Bluetooth</strong> — One-click connect, pairing, PBAP sync, and ringtones</div>
+              <img src="./screenshots/bluetooth.png" alt="PhoneHeadset Settings tab" />
+              <div className="shot-label"><strong>Settings</strong> — 6-digit mutual Bluetooth pairing security, PBAP sync, ringtones, and tools</div>
             </div>
           </div>
 

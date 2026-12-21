@@ -37,6 +37,12 @@ static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static hci_con_handle_t sco_handle = HCI_CON_HANDLE_INVALID;
 static bd_addr_t remote_addr;
 static int has_remote_addr = 0;
+static bd_addr_t allowed_addr;
+static int has_allowed_addr = 0;
+static bd_addr_t pending_pair_addr;
+static int has_pending_pair = 0;
+static int allow_new_pairing = 0;
+static btstack_timer_source_t pair_window_timer;
 static uint8_t negotiated_codec = HFP_CODEC_CVSD;
 static int is_ringing_now = 0;
 
@@ -381,6 +387,37 @@ static void pbap_auto_timer_cb(btstack_timer_source_t *ts) {
     }
 }
 
+static void pair_window_timeout_cb(btstack_timer_source_t *ts) {
+    (void)ts;
+    allow_new_pairing = 0;
+    gap_discoverable_control(0);
+    if (has_pending_pair) {
+        gap_ssp_confirmation_negative(pending_pair_addr);
+        has_pending_pair = 0;
+        emit_json_str("pair_cancelled", NULL, NULL);
+    }
+    fprintf(stderr, "[bt] pairing window closed (non-discoverable)\n");
+    emit_json_str("pair_window_closed", NULL, NULL);
+}
+
+static void open_pairing_window(uint32_t timeout_ms) {
+    allow_new_pairing = 1;
+    gap_discoverable_control(1);
+    gap_connectable_control(1);
+    btstack_run_loop_remove_timer(&pair_window_timer);
+    btstack_run_loop_set_timer_handler(&pair_window_timer, pair_window_timeout_cb);
+    btstack_run_loop_set_timer(&pair_window_timer, timeout_ms);
+    btstack_run_loop_add_timer(&pair_window_timer);
+    fprintf(stderr, "[bt] pairing window opened (%ums)\n", (unsigned)timeout_ms);
+    emit_json_str("discoverable", NULL, NULL);
+}
+
+static void close_pairing_window(void) {
+    btstack_run_loop_remove_timer(&pair_window_timer);
+    allow_new_pairing = 0;
+    gap_discoverable_control(0);
+}
+
 // MARK: - HFP Packet Handler
 
 static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *event, uint16_t size) {
@@ -392,16 +429,26 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
         case HFP_SUBEVENT_SERVICE_LEVEL_CONNECTION_ESTABLISHED: {
             uint8_t st = hfp_subevent_service_level_connection_established_get_status(event);
             if (st == ERROR_CODE_SUCCESS) {
-                acl_handle = hfp_subevent_service_level_connection_established_get_acl_handle(event);
-                hfp_subevent_service_level_connection_established_get_bd_addr(event, remote_addr);
+                hci_con_handle_t h = hfp_subevent_service_level_connection_established_get_acl_handle(event);
+                bd_addr_t addr;
+                hfp_subevent_service_level_connection_established_get_bd_addr(event, addr);
+                // Security guard: reject unexpected unapproved devices when locked to a paired phone
+                if (!allow_new_pairing && has_allowed_addr && memcmp(addr, allowed_addr, 6) != 0) {
+                    fprintf(stderr, "[bt] SECURITY: rejected unauthorized HFP connection from %s\n", bd_addr_to_str(addr));
+                    gap_disconnect(h);
+                    emit_json_str("security_blocked", "addr", bd_addr_to_str(addr));
+                    break;
+                }
+                acl_handle = h;
+                memcpy(remote_addr, addr, 6);
                 has_remote_addr = 1;
+                memcpy(allowed_addr, addr, 6);
+                has_allowed_addr = 1;
                 is_ringing_now = 0;
-                gap_discoverable_control(0);
-                // Enable caller ID notifications (+CLIP) and fetch friendly phone name
+                close_pairing_window();
                 hfp_hf_activate_calling_line_notification(acl_handle);
                 gap_remote_name_request(remote_addr, 0x00, 0x0000);
                 emit_json_str("connected", "addr", bd_addr_to_str(remote_addr));
-                // Auto-sync contacts & recents over Bluetooth PBAP shortly after SLC settles
                 btstack_run_loop_remove_timer(&pbap_auto_timer);
                 btstack_run_loop_set_timer_handler(&pbap_auto_timer, pbap_auto_timer_cb);
                 btstack_run_loop_set_timer(&pbap_auto_timer, 1500);
@@ -419,7 +466,12 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
                 sco_handle = HCI_CON_HANDLE_INVALID;
                 sco_stop_audio();
             }
-            gap_discoverable_control(1);
+            // Stay non-discoverable if we already have an authorized paired phone!
+            if (!has_allowed_addr) {
+                open_pairing_window(120000);
+            } else {
+                gap_discoverable_control(0);
+            }
             emit_json_str("disconnected", NULL, NULL);
             break;
 
@@ -490,6 +542,13 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
             }
             break;
         }
+        case HFP_SUBEVENT_COMPLETE: {
+            uint8_t st = hfp_subevent_complete_get_status(event);
+            if (st != ERROR_CODE_SUCCESS) {
+                fprintf(stderr, "[hfp] command complete error status=0x%02x\n", st);
+            }
+            break;
+        }
         default:
             break;
     }
@@ -510,10 +569,10 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             if (btstack_event_state_get_state(packet) == HCI_STATE_WORKING) {
                 bd_addr_t local_addr;
                 gap_local_bd_addr(local_addr);
-                gap_discoverable_control(1);
+                // Start non-discoverable by default; Swift sends PAIR only if unpaired or user taps Pair New
+                gap_discoverable_control(0);
                 gap_connectable_control(1);
                 emit_json_str("ready", "addr", bd_addr_to_str(local_addr));
-                emit_json_str("discoverable", NULL, NULL);
             }
             break;
 
@@ -546,19 +605,39 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
         }
         case HCI_EVENT_SIMPLE_PAIRING_COMPLETE: {
             uint8_t st = hci_event_simple_pairing_complete_get_status(packet);
+            has_pending_pair = 0;
             fprintf(stderr, "[bt] simple pairing complete: status=0x%02x\n", st);
+            if (st != ERROR_CODE_SUCCESS) {
+                emit_json_str("pair_cancelled", NULL, NULL);
+            }
             break;
         }
         case HCI_EVENT_PIN_CODE_REQUEST: {
             bd_addr_t addr;
             hci_event_pin_code_request_get_bd_addr(packet, addr);
-            gap_pin_code_response(addr, "0000");
+            fprintf(stderr, "[bt] SECURITY: rejecting legacy PIN pairing from %s\n", bd_addr_to_str(addr));
+            gap_pin_code_negative(addr);
             break;
         }
         case HCI_EVENT_USER_CONFIRMATION_REQUEST: {
             bd_addr_t addr;
             hci_event_user_confirmation_request_get_bd_addr(packet, addr);
-            gap_ssp_confirmation_response(addr);
+            uint32_t num = hci_event_user_confirmation_request_get_numeric_value(packet);
+            if (!allow_new_pairing) {
+                fprintf(stderr, "[bt] SECURITY: blocked unsolicited pairing request from %s (not in pairing mode)\n",
+                        bd_addr_to_str(addr));
+                gap_ssp_confirmation_negative(addr);
+                emit_json_str("security_blocked", "addr", bd_addr_to_str(addr));
+                break;
+            }
+            memcpy(pending_pair_addr, addr, 6);
+            has_pending_pair = 1;
+            char code_buf[16];
+            snprintf(code_buf, sizeof(code_buf), "%06u", (unsigned)num);
+            fprintf(stderr, "[bt] pairing confirmation required for %s (passkey %s)\n", bd_addr_to_str(addr), code_buf);
+            // Request remote device name so the Mac approval prompt shows the phone's name too
+            gap_remote_name_request(addr, 0x00, 0x0000);
+            emit_json_str2("pair_request", "addr", bd_addr_to_str(addr), "passkey", code_buf);
             break;
         }
         default:
@@ -575,14 +654,32 @@ static void handle_command(const char *line) {
         hci_power_control(HCI_POWER_OFF);
         exit(0);
     } else if (strcmp(line, "PAIR") == 0) {
-        gap_discoverable_control(1);
-        gap_connectable_control(1);
-        emit_json_str("discoverable", NULL, NULL);
+        open_pairing_window(90000);
+    } else if (strncmp(line, "PAIR_ACCEPT ", 12) == 0) {
+        bd_addr_t target;
+        if (sscanf_bd_addr(line + 12, target)) {
+            has_pending_pair = 0;
+            memcpy(allowed_addr, target, 6);
+            has_allowed_addr = 1;
+            fprintf(stderr, "[bt] user ACCEPTED pairing from %s\n", bd_addr_to_str(target));
+            gap_ssp_confirmation_response(target);
+        }
+    } else if (strncmp(line, "PAIR_REJECT ", 12) == 0) {
+        bd_addr_t target;
+        if (sscanf_bd_addr(line + 12, target)) {
+            has_pending_pair = 0;
+            fprintf(stderr, "[bt] user REJECTED pairing from %s\n", bd_addr_to_str(target));
+            gap_ssp_confirmation_negative(target);
+            emit_json_str("pair_cancelled", NULL, NULL);
+        }
     } else if (strncmp(line, "CONNECT ", 8) == 0) {
         bd_addr_t target;
         if (sscanf_bd_addr(line + 8, target)) {
+            close_pairing_window();
             memcpy(remote_addr, target, sizeof(bd_addr_t));
             has_remote_addr = 1;
+            memcpy(allowed_addr, target, sizeof(bd_addr_t));
+            has_allowed_addr = 1;
             hfp_hf_establish_service_level_connection(target);
         }
     } else if (strcmp(line, "DISCONNECT") == 0) {
@@ -598,24 +695,32 @@ static void handle_command(const char *line) {
             gap_disconnect(acl_handle);
         }
         has_remote_addr = 0;
-        gap_discoverable_control(1);
-        gap_connectable_control(1);
-        emit_json_str("discoverable", NULL, NULL);
+        has_allowed_addr = 0;
+        open_pairing_window(90000);
     } else if (strcmp(line, "SYNC_PBAP") == 0) {
         start_pbap_sync();
     } else if (strcmp(line, "ANSWER") == 0) {
-        if (acl_handle != HCI_CON_HANDLE_INVALID) hfp_hf_answer_incoming_call(acl_handle);
+        if (acl_handle != HCI_CON_HANDLE_INVALID) {
+            uint8_t st = hfp_hf_answer_incoming_call(acl_handle);
+            fprintf(stderr, "[hfp] ANSWER -> acl=0x%04x status=0x%02x\n", acl_handle, st);
+        }
     } else if (strcmp(line, "HANGUP") == 0) {
         if (acl_handle != HCI_CON_HANDLE_INVALID) {
-            if (is_ringing_now) hfp_hf_reject_incoming_call(acl_handle);
-            else hfp_hf_terminate_call(acl_handle);
+            is_ringing_now = 0;
+            // AT+CHUP unconditionally declines incoming, cancels outgoing, and ends active calls
+            uint8_t st = hfp_hf_terminate_call(acl_handle);
+            fprintf(stderr, "[hfp] HANGUP -> AT+CHUP acl=0x%04x sco=0x%04x status=0x%02x\n",
+                    acl_handle, sco_handle, st);
+        } else {
+            fprintf(stderr, "[hfp] HANGUP ignored: no active ACL handle\n");
         }
     } else if (strncmp(line, "DIAL ", 5) == 0) {
         if (acl_handle != HCI_CON_HANDLE_INVALID) {
             char num[64];
             strncpy(num, line + 5, sizeof(num) - 1);
             num[sizeof(num) - 1] = 0;
-            hfp_hf_dial_number(acl_handle, num);
+            uint8_t st = hfp_hf_dial_number(acl_handle, num);
+            fprintf(stderr, "[hfp] DIAL %s -> acl=0x%04x status=0x%02x\n", num, acl_handle, st);
         }
     } else if (strncmp(line, "DTMF ", 5) == 0 && line[5] != '\0') {
         if (acl_handle != HCI_CON_HANDLE_INVALID) {
@@ -675,12 +780,12 @@ int main(void) {
     hci_set_link_key_db(lk_db);
     hci_set_sco_voice_setting(0x0060); // Linear PCM / transparent air coding for mSBC & CVSD
 
-    // Register HFP Hands-Free + PBAP Client (Hands-Free Audio CoD)
+    // Register HFP Hands-Free + PBAP Client with MITM-protected 6-digit Numeric Comparison
     gap_set_local_name("PhoneHeadset");
     gap_set_class_of_device(0x200408);
-    gap_ssp_set_io_capability(SSP_IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
-    gap_ssp_set_authentication_requirement(SSP_IO_AUTHREQ_MITM_PROTECTION_NOT_REQUIRED_GENERAL_BONDING);
-    gap_ssp_set_auto_accept(1);
+    gap_ssp_set_io_capability(SSP_IO_CAPABILITY_DISPLAY_YES_NO);
+    gap_ssp_set_authentication_requirement(SSP_IO_AUTHREQ_MITM_PROTECTION_REQUIRED_GENERAL_BONDING);
+    gap_ssp_set_auto_accept(0);
     gap_set_bondable_mode(1);
 
     l2cap_init();

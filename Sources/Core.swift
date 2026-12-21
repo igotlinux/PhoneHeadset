@@ -1,4 +1,4 @@
-// Core.swift — Pure Bluetooth HFP/PBAP Engine, vCard 2.1/3.0 Parser, Smart Contact Matcher, AppState
+// Core.swift — Pure Bluetooth HFP/PBAP Engine, Mutual SSP Security, vCard 2.1/3.0 Parser, Smart Contact Matcher, AppState
 
 import AppKit
 import AVFoundation
@@ -67,6 +67,20 @@ struct RecentCall: Identifiable, Equatable, Codable {
     let date: Date
 }
 
+struct PairingRequest: Equatable {
+    let addr: String
+    let passkey: String
+    var deviceName: String?
+
+    var formattedPasskey: String {
+        if passkey.count == 6 {
+            let idx = passkey.index(passkey.startIndex, offsetBy: 3)
+            return "\(passkey[..<idx]) \(passkey[idx...])"
+        }
+        return passkey
+    }
+}
+
 struct CachedDirectory: Codable {
     let contacts: [PhoneContact]
     let recents: [RecentCall]
@@ -92,6 +106,10 @@ struct CachedDirectory: Codable {
 func normalizePhoneDigits(_ s: String) -> String {
     let d = s.filter { $0.isNumber }
     return d.count > 10 ? String(d.suffix(10)) : d
+}
+
+func sanitizeDialString(_ raw: String) -> String {
+    raw.filter { "+0123456789*#".contains($0) }
 }
 
 // MARK: - Bluetooth PBAP vCard 2.1 / 3.0 Parser
@@ -260,7 +278,6 @@ enum VCardParser {
             let rawValue = String(trimmed[trimmed.index(after: colonIdx)...])
             let params = left.split(separator: ";").map { String($0).uppercased() }
             guard let propRaw = params.first else { continue }
-            // Strip optional vCard group prefix (e.g. "ITEM1.TEL")
             let prop = propRaw.split(separator: ".").last.map(String.init) ?? propRaw
             let isQP = params.contains(where: { $0.contains("QUOTED-PRINTABLE") })
             let value = isQP ? decodeQuotedPrintable(rawValue) : rawValue
@@ -271,7 +288,6 @@ enum VCardParser {
                 if !clean.isEmpty { current?.fn = clean }
 
             case "N":
-                // Family;Given;Additional;Prefix;Suffix
                 let parts = value.split(separator: ";", omittingEmptySubsequences: false).map {
                     unescapeVCardValue(String($0))
                 }
@@ -306,7 +322,7 @@ enum VCardParser {
     }
 }
 
-// MARK: - Pure Bluetooth Headset Engine (BTstack HFP + PBAP + Skywalk + CoreAudio AEC)
+// MARK: - Pure Bluetooth Headset Engine (BTstack HFP + PBAP + Mutual SSP Security + CoreAudio AEC)
 
 final class BluetoothHeadsetManager {
     private var proc: Process?
@@ -316,6 +332,7 @@ final class BluetoothHeadsetManager {
 
     private(set) var isRunning = false
     private(set) var isConnected = false
+    private(set) var isDiscoverable = false
     private(set) var isRinging = false
     private(set) var isInCall = false
     private(set) var isDialing = false
@@ -326,17 +343,20 @@ final class BluetoothHeadsetManager {
     private(set) var callerAlpha: String?
     private(set) var remoteAddr: String?
     private(set) var remoteName: String?
+    private(set) var pendingPairRequest: PairingRequest?
     private(set) var statusText: String = "Off"
 
     var onChange: (() -> Void)?
     var onPBAPDone: ((String, String) -> Void)?
     var onPBAPError: ((String) -> Void)?
+    var onPairRequest: ((PairingRequest) -> Void)?
+    var onSecurityBlocked: ((String) -> Void)?
 
     private static var btHandle: UnsafeMutableRawPointer? = {
         dlopen("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth", RTLD_LAZY)
     }()
 
-    private static func getSystemBTPower() -> Int32? {
+    static func getSystemBTPower() -> Int32? {
         guard let h = btHandle, let sym = dlsym(h, "IOBluetoothPreferenceGetControllerPowerState") else { return nil }
         typealias Fn = @convention(c) () -> Int32
         return unsafeBitCast(sym, to: Fn.self)()
@@ -346,6 +366,11 @@ final class BluetoothHeadsetManager {
         guard let h = btHandle, let sym = dlsym(h, "IOBluetoothPreferenceSetControllerPowerState") else { return }
         typealias Fn = @convention(c) (Int32) -> Void
         unsafeBitCast(sym, to: Fn.self)(state)
+    }
+
+    /// Triggers macOS Bluetooth TCC permission upfront (read-only; does not toggle BT power).
+    static func requestBluetoothPermissionUpfront() {
+        _ = getSystemBTPower()
     }
 
     static var helperPath: String? {
@@ -368,10 +393,6 @@ final class BluetoothHeadsetManager {
         isRunning = true
         statusText = "Switching off macOS Bluetooth…"
         notify()
-
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            log("BT: microphone permission = \(granted)")
-        }
 
         let prevPower = BluetoothHeadsetManager.getSystemBTPower() ?? 1
         savedBTPower = prevPower
@@ -472,6 +493,7 @@ final class BluetoothHeadsetManager {
     private func resetState(status: String) {
         isRunning = false
         isConnected = false
+        isDiscoverable = false
         isRinging = false
         isInCall = false
         isDialing = false
@@ -480,6 +502,7 @@ final class BluetoothHeadsetManager {
         scoCodec = ""
         callerNumber = nil
         callerAlpha = nil
+        pendingPairRequest = nil
         statusText = status
     }
 
@@ -490,6 +513,16 @@ final class BluetoothHeadsetManager {
     }
 
     func startPairing() { send("PAIR") }
+    func acceptPairing(addr: String) {
+        pendingPairRequest = nil
+        send("PAIR_ACCEPT \(addr)")
+        notify()
+    }
+    func rejectPairing(addr: String) {
+        pendingPairRequest = nil
+        send("PAIR_REJECT \(addr)")
+        notify()
+    }
     func syncPhonebook() { send("SYNC_PBAP") }
     func answer() { send("ANSWER") }
     func hangUp() { send("HANGUP") }
@@ -504,9 +537,10 @@ final class BluetoothHeadsetManager {
         }
         remoteAddr = nil
         remoteName = nil
+        pendingPairRequest = nil
         UserDefaults.standard.removeObject(forKey: "lastBTPhoneAddr")
         UserDefaults.standard.removeObject(forKey: "lastBTPhoneName")
-        statusText = "Discoverable — pair \"PhoneHeadset\" on phone"
+        statusText = "Pairing mode (90s) — pair \"PhoneHeadset\" on phone"
         notify()
     }
 
@@ -519,18 +553,49 @@ final class BluetoothHeadsetManager {
         case "ready":
             let addr = obj["addr"] ?? ""
             log("BT: controller ready [\(addr)]")
-            statusText = "Discoverable — pair \"PhoneHeadset\" on phone"
             if let last = UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !last.isEmpty {
-                log("BT: reconnecting to paired phone \(last)")
+                log("BT: locked to paired phone \(last) — reconnecting (non-discoverable)")
+                isDiscoverable = false
                 statusText = "Reconnecting to paired phone…"
                 send("CONNECT \(last)")
+            } else {
+                log("BT: no paired phone yet — opening 90s pairing window")
+                send("PAIR")
             }
         case "discoverable":
+            isDiscoverable = true
             if !isConnected {
-                statusText = "Discoverable — pair \"PhoneHeadset\" on phone"
+                statusText = "Pairing mode (90s) — select \"PhoneHeadset\" on phone"
             }
+        case "pair_window_closed":
+            isDiscoverable = false
+            pendingPairRequest = nil
+            if !isConnected {
+                statusText = "Locked (hidden) — click Pair New to add a phone"
+            }
+        case "pair_request":
+            let addr = obj["addr"] ?? ""
+            let passkey = obj["passkey"] ?? ""
+            if !addr.isEmpty && !passkey.isEmpty {
+                let req = PairingRequest(addr: addr, passkey: passkey, deviceName: nil)
+                pendingPairRequest = req
+                statusText = "Confirm pairing code \(req.formattedPasskey)"
+                log("BT: mutual pairing confirmation required for \(addr) [code \(passkey)]")
+                onPairRequest?(req)
+            }
+        case "pair_cancelled":
+            pendingPairRequest = nil
+            if !isConnected {
+                statusText = isDiscoverable ? "Pairing mode — waiting for phone" : "Waiting for paired phone"
+            }
+        case "security_blocked":
+            let addr = obj["addr"] ?? "unknown"
+            log("BT SECURITY: blocked unauthorized request from \(addr)")
+            onSecurityBlocked?(addr)
         case "connected":
             isConnected = true
+            isDiscoverable = false
+            pendingPairRequest = nil
             remoteAddr = obj["addr"]
             if let a = remoteAddr, !a.isEmpty {
                 UserDefaults.standard.set(a, forKey: "lastBTPhoneAddr")
@@ -539,8 +604,13 @@ final class BluetoothHeadsetManager {
             log("BT: phone connected [\(remoteAddr ?? "?")]")
         case "remote_name":
             if let n = obj["name"], !n.isEmpty {
-                remoteName = n
-                UserDefaults.standard.set(n, forKey: "lastBTPhoneName")
+                if var req = pendingPairRequest {
+                    req.deviceName = n
+                    pendingPairRequest = req
+                } else {
+                    remoteName = n
+                    UserDefaults.standard.set(n, forKey: "lastBTPhoneName")
+                }
             }
         case "disconnected":
             isConnected = false
@@ -551,7 +621,7 @@ final class BluetoothHeadsetManager {
             isSyncingPBAP = false
             callerNumber = nil
             callerAlpha = nil
-            statusText = "Discoverable — waiting for phone"
+            statusText = isDiscoverable ? "Pairing mode — waiting for phone" : "Waiting for paired phone"
             log("BT: phone disconnected")
         case "ring":
             let ringing = (obj["ringing"] != "false")
@@ -634,7 +704,7 @@ final class AppState: ObservableObject {
 
     let bt = BluetoothHeadsetManager()
 
-    // Bluetooth Headset Mode (opt-in toggle; restores macOS Bluetooth automatically on off/quit)
+    // Bluetooth Headset Mode
     @Published var btEnabled: Bool = false {
         didSet {
             guard btEnabled != oldValue else { return }
@@ -643,14 +713,17 @@ final class AppState: ObservableObject {
     }
     @Published var btStatus: String = "Off"
     @Published var btConnected: Bool = false
+    @Published var btDiscoverable: Bool = false
     @Published var btScoActive: Bool = false
     @Published var btScoCodec: String = ""
     @Published var pairedPhoneName: String?
     @Published var pairedPhoneAddr: String?
+    @Published var pendingPairRequest: PairingRequest?
 
-    // Live call state
+    // Live call state + overlay/panel routing
     @Published var isRinging = false
     @Published var isInCall = false
+    @Published var callOverlayDismissed = false
     @Published var callerLabel: String = "Unknown Caller"
     @Published var callerSubLabel: String? = nil
     @Published var callStartedAt: Date?
@@ -705,9 +778,18 @@ final class AppState: ObservableObject {
     }
 
     var connectionSummary: String {
+        if pendingPairRequest != nil { return "Confirm pairing request…" }
         if btScoActive { return "In Call · \(btScoCodec.isEmpty ? "Mac Mic + Speaker" : btScoCodec)" }
         if btConnected { return "Connected over Bluetooth" }
         return btEnabled ? btStatus : "Bluetooth Off"
+    }
+
+    var shouldShowInPanelCallCard: Bool {
+        (isRinging || isInCall) && callOverlayDismissed
+    }
+
+    var shouldShowFloatingCallHUD: Bool {
+        (isRinging || isInCall) && !callOverlayDismissed
     }
 
     private init() {
@@ -720,7 +802,6 @@ final class AppState: ObservableObject {
         self.selectedRingtone = (savedTone != nil && AppState.availableRingtones.contains(where: { $0.file == savedTone }))
             ? savedTone! : defaultTone
 
-        // Load previously synced Bluetooth directory immediately so Contacts & Siri work right away
         if let cache = CachedDirectory.load() {
             self.contacts = cache.contacts
             self.recents = cache.recents
@@ -738,9 +819,21 @@ final class AppState: ObservableObject {
                 self?.showToast(msg)
             }
         }
+        bt.onPairRequest = { [weak self] req in
+            Task { @MainActor in
+                self?.pendingPairRequest = req
+                self?.onOpenPanel?()
+            }
+        }
+        bt.onSecurityBlocked = { [weak self] addr in
+            Task { @MainActor in
+                self?.showToast("Blocked unauthorized Bluetooth device (\(addr))")
+            }
+        }
     }
 
     func start() {
+        requestPermissionsOnLaunch()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
@@ -753,6 +846,19 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Ask for Microphone and Bluetooth permissions upfront when opening the app.
+    private func requestPermissionsOnLaunch() {
+        BluetoothHeadsetManager.requestBluetoothPermissionUpfront()
+        let micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+        if micStatus == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                log("Permissions: microphone granted = \(granted)")
+            }
+        } else {
+            log("Permissions: microphone status = \(micStatus == .authorized ? "authorized" : "denied/restricted")")
+        }
+    }
+
     func shutdown() {
         tickTimer?.invalidate()
         stopRingtone()
@@ -762,9 +868,11 @@ final class AppState: ObservableObject {
     private func syncFromBT() {
         btStatus = bt.statusText
         btConnected = bt.isConnected
+        btDiscoverable = bt.isDiscoverable
         btScoActive = bt.isScoOpen
         btScoCodec = bt.scoCodec
         isSyncingContacts = bt.isSyncingPBAP
+        pendingPairRequest = bt.pendingPairRequest
         if let n = bt.remoteName, !n.isEmpty { pairedPhoneName = n }
         if let a = bt.remoteAddr, !a.isEmpty { pairedPhoneAddr = a }
         if !bt.isRunning && btEnabled {
@@ -772,6 +880,20 @@ final class AppState: ObservableObject {
         }
         updateCallState()
         onStatusBarUpdate?()
+    }
+
+    func acceptPendingPairing() {
+        guard let req = pendingPairRequest else { return }
+        pendingPairRequest = nil
+        bt.acceptPairing(addr: req.addr)
+        showToast("Pairing accepted for \(req.deviceName ?? req.addr)")
+    }
+
+    func rejectPendingPairing() {
+        guard let req = pendingPairRequest else { return }
+        pendingPairRequest = nil
+        bt.rejectPairing(addr: req.addr)
+        showToast("Rejected pairing request from \(req.deviceName ?? req.addr)")
     }
 
     func syncPhoneDirectory() {
@@ -787,6 +909,7 @@ final class AppState: ObservableObject {
         bt.forgetPairedPhone()
         pairedPhoneName = nil
         pairedPhoneAddr = nil
+        pendingPairRequest = nil
         showToast("Forgot paired phone — pair \"PhoneHeadset\" on your phone")
     }
 
@@ -819,9 +942,10 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: Call Actions
+    // MARK: Call Actions & Overlay / Panel Transition
 
     func answerCall() {
+        log("UI: Answer clicked (sim=\(isSimulatingCall), bt=\(btConnected))")
         if isSimulatingCall {
             isRinging = false
             isInCall = true
@@ -838,10 +962,12 @@ final class AppState: ObservableObject {
     }
 
     func declineOrHangUp() {
+        log("UI: HangUp/Decline clicked (sim=\(isSimulatingCall), bt=\(btConnected), ring=\(isRinging), inCall=\(isInCall))")
         if isSimulatingCall {
             isSimulatingCall = false
             isRinging = false
             isInCall = false
+            callOverlayDismissed = false
             callStartedAt = nil
             stopRingtone()
             onCallBannerUpdate?()
@@ -855,7 +981,7 @@ final class AppState: ObservableObject {
     }
 
     func dial(_ raw: String, displayName: String? = nil) {
-        let cleaned = raw.filter { "+0123456789*#".contains($0) }
+        let cleaned = sanitizeDialString(raw)
         guard !cleaned.isEmpty else { return }
         guard btConnected else {
             showToast("Turn on Bluetooth to place calls")
@@ -890,21 +1016,25 @@ final class AppState: ObservableObject {
         callerSubLabel = "+1 (555) 019-2834"
         isRinging = true
         isInCall = false
+        callOverlayDismissed = false
         callStartedAt = nil
         startRingtone()
         onCallBannerUpdate?()
         onStatusBarUpdate?()
     }
 
-    func dismissPopup() {
-        if isSimulatingCall {
-            isSimulatingCall = false
-            isRinging = false
-            isInCall = false
-            callStartedAt = nil
-            stopRingtone()
-            onStatusBarUpdate?()
-        }
+    /// Triggered by the floating Call HUD's top-left X button (does NOT end the call — moves card into the panel).
+    func dismissOverlayToPanel() {
+        guard isRinging || isInCall else { return }
+        callOverlayDismissed = true
+        onCallBannerUpdate?()
+    }
+
+    /// Pops the call banner back out as a floating overlay.
+    func restoreCallOverlay() {
+        guard isRinging || isInCall else { return }
+        callOverlayDismissed = false
+        onCallBannerUpdate?()
     }
 
     private func updateCallState() {
@@ -929,13 +1059,22 @@ final class AppState: ObservableObject {
             callerSubLabel = nil
         }
 
+        let wasActive = isRinging || isInCall
         let wasRinging = isRinging
         let wasInCall = isInCall
 
         isRinging = nowRinging && !bt.isInCall
         isInCall = nowInCall && !isRinging
+        let isActive = isRinging || isInCall
 
-        if (wasInCall || wasRinging) && !isInCall && !isRinging {
+        // New call started -> show floating overlay cleanly (hide in-panel card)
+        if isActive && !wasActive {
+            callOverlayDismissed = false
+        }
+
+        // Call ended -> reset overlay state and refresh recents over Bluetooth PBAP
+        if wasActive && !isActive {
+            callOverlayDismissed = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self = self, self.btConnected, !self.isInCall, !self.isRinging else { return }
                 self.syncPhoneDirectory()

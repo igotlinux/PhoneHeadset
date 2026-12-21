@@ -5,18 +5,9 @@ import {
   X,
   Download,
   ArrowUpRight,
-  Mic,
-  Phone,
-  Users,
-  Shield,
   ChevronDown,
-  AlertTriangle,
   Sun,
   Moon,
-  Lock,
-  Trash2,
-  Eye,
-  FileCode2,
 } from 'lucide-react';
 import releasesData from './data/releases.json';
 import {
@@ -66,14 +57,19 @@ function formatMB(bytes) {
 export default function App() {
   const [route, setRoute] = useState(parseRoute);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [techOpen, setTechOpen] = useState(false);
+  const [installTab, setInstallTab] = useState('dmg');
+  const [trustTab, setTrustTab] = useState('security');
+  const [openFaq, setOpenFaq] = useState(0);
   const [videoReady, setVideoReady] = useState(false);
+
+  // Default to the studio-white minimal theme so the hero video blends cleanly;
+  // users can toggle dark mode manually and their preference persists.
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = window.localStorage.getItem('ph-theme');
+      const saved = window.localStorage.getItem('ph-theme-v2');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {}
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   });
 
   const latest = releasesData.latest || {
@@ -90,11 +86,13 @@ export default function App() {
 
   const curlCmd = `curl -fsSL ${INSTALL_SCRIPT_URL} | bash`;
   const verifyCmd = latest.dmgName ? `shasum -a 256 ~/Downloads/${latest.dmgName}` : 'shasum -a 256 PhoneHeadset.dmg';
+  const buildCmd = `git clone ${REPO_URL}.git && cd PhoneHeadset && ./build.sh --install`;
+  const cleanupCmd = 'rm -rf ~/Library/Logs/PhoneHeadset.log ~/Library/Caches/PhoneHeadset "$HOME/Library/Application Support/PhoneHeadset"';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
-      window.localStorage.setItem('ph-theme', theme);
+      window.localStorage.setItem('ph-theme-v2', theme);
     } catch {}
   }, [theme]);
 
@@ -108,7 +106,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Lazy-load background hero video after initial paint (respects reduced motion and Data Saver)
+  // Lazy-load background hero video right after first paint (respects reduced motion & Data Saver)
   useEffect(() => {
     if (route !== 'home') return;
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -119,13 +117,13 @@ export default function App() {
       if (!cancelled) setVideoReady(true);
     };
     if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(enable, { timeout: 1200 });
+      const id = window.requestIdleCallback(enable, { timeout: 600 });
       return () => {
         cancelled = true;
         window.cancelIdleCallback(id);
       };
     }
-    const timer = window.setTimeout(enable, 600);
+    const timer = window.setTimeout(enable, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -160,10 +158,9 @@ export default function App() {
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const openTechDetails = () => {
-    setMenuOpen(false);
-    setTechOpen(true);
-    scrollToSection('technical');
+  const openTrustTab = (tabId) => {
+    setTrustTab(tabId);
+    scrollToSection('trust');
   };
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
@@ -174,13 +171,13 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* === FIXED NAVBAR === */}
+      {/* === FIXED NAVBAR (EXACT MINIMAL PILL LANGUAGE) === */}
       <motion.nav
         className="nav-bar"
         aria-label="Primary navigation"
         initial={{ y: -16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.7, ease: EASE }}
+        transition={{ duration: 0.8, ease: EASE }}
       >
         <div className="nav-left">
           <a
@@ -191,7 +188,7 @@ export default function App() {
               goPage('home');
             }}
           >
-            <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
               <rect x="7" y="19" width="15" height="5.5" rx="2.75" transform="rotate(-35 7 19)" fill="currentColor" />
               <rect x="17.5" y="24" width="15" height="5.5" rx="2.75" transform="rotate(-35 17.5 24)" fill="currentColor" />
             </svg>
@@ -221,18 +218,8 @@ export default function App() {
         <div className="nav-right">
           <button
             type="button"
-            className="theme-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
-          </button>
-
-          <button
-            type="button"
             className="nav-right-pill"
-            onClick={openTechDetails}
+            onClick={() => openTrustTab('architecture')}
           >
             <span className="nav-right-icon" aria-hidden="true">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
@@ -244,6 +231,16 @@ export default function App() {
               </svg>
             </span>
             <span className="nav-right-label">Tech Details</span>
+          </button>
+
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
           </button>
         </div>
       </motion.nav>
@@ -268,16 +265,20 @@ export default function App() {
               <span>Download &amp; Verify</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
+            <a className="menu-link" href="#screenshots" onClick={(e) => { e.preventDefault(); scrollToSection('screenshots'); }}>
+              <span>Interface &amp; Demo</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
             <a className="menu-link" href="#compare" onClick={(e) => { e.preventDefault(); scrollToSection('compare'); }}>
-              <span>Alternatives Comparison</span>
+              <span>How It Compares</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <a className="menu-link" href="#tested" onClick={(e) => { e.preventDefault(); scrollToSection('tested'); }}>
               <span>Tested Devices</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-            <a className="menu-link" href="#security" onClick={(e) => { e.preventDefault(); scrollToSection('security'); }}>
-              <span>Security &amp; Privacy</span>
+            <a className="menu-link" href="#trust" onClick={(e) => { e.preventDefault(); openTrustTab('security'); }}>
+              <span>Security, Privacy &amp; Uninstall</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <div className="menu-divider" role="separator" />
@@ -321,9 +322,9 @@ export default function App() {
               {videoReady && (
                 <motion.div
                   className="video-wrapper"
-                  initial={{ opacity: 0, scale: 1.04 }}
+                  initial={{ opacity: 0, scale: 1.05 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 1.4, ease: EASE }}
+                  transition={{ duration: 1.8, ease: EASE }}
                 >
                   <video
                     src={HERO_VIDEO_URL}
@@ -342,64 +343,71 @@ export default function App() {
             <div className="bottom-footer">
               <motion.div
                 className="footer-inner"
-                initial={{ y: 18, opacity: 0 }}
+                initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.8, delay: 0.25, ease: EASE }}
+                transition={{ duration: 1.0, delay: 0.5, ease: EASE }}
               >
                 <div className="footer-left">
-                  <div className="hero-meta-row">
-                    <div className="footer-subtitle">
-                      <span className="dot" aria-hidden="true" />
-                      <span>Open-source Mac menu-bar headset for Android calls &amp; &ldquo;Hey Siri&rdquo; dialing</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="version-badge"
-                      onClick={() => goPage('changelog')}
-                    >
-                      <span>{latest.tag}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatReleaseDate(latest.publishedAt)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{latest.prerelease ? 'Pre-release' : 'Stable'}</span>
-                      <span className="sr-only"> — View changelog</span>
-                    </button>
-                  </div>
+                  <motion.div
+                    className="footer-subtitle"
+                    initial={{ y: 16, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
+                  >
+                    <span className="dot" aria-hidden="true" />
+                    <span>
+                      Open-source Mac headset for Android calls &amp; Siri ·{' '}
+                      <button
+                        type="button"
+                        className="subtitle-version-link"
+                        onClick={() => goPage('changelog')}
+                      >
+                        {latest.tag} ({formatReleaseDate(latest.publishedAt)}, {latest.prerelease ? 'Pre-release' : 'Stable'})
+                      </button>
+                    </span>
+                  </motion.div>
 
-                  <h1 className="footer-heading">
+                  <motion.h1
+                    className="footer-heading"
+                    initial={{ y: 20, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.8, delay: 0.8, ease: EASE }}
+                  >
                     <div>Talk on Android</div>
                     <div>With Your Mac Mic.</div>
-                  </h1>
+                  </motion.h1>
 
-                  {/* Task A1: Requirements strip directly under hero headline */}
-                  <ul className="req-strip" aria-label="System requirements and trade-offs">
+                  {/* Requirements strip directly under hero headline — clean typographic line, zero pill clutter */}
+                  <ul className="req-line" aria-label="System requirements and trade-offs">
                     {HERO_REQUIREMENTS.map((req) => (
-                      <li className="req-pill" key={req.label}>
-                        <span>{req.label}</span>
-                      </li>
+                      <li key={req.label}>{req.label}</li>
                     ))}
                   </ul>
 
-                  <div className="footer-buttons">
+                  <motion.div
+                    className="footer-buttons"
+                    initial={{ y: 16, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.8, delay: 1.0, ease: EASE }}
+                  >
                     <button type="button" className="btn-primary" onClick={() => scrollToSection('before-install')}>
-                      <Download size={14} aria-hidden="true" />
-                      <span>Get Phone Headset</span>
+                      Download for Mac
                     </button>
                     <button type="button" className="btn-outline" onClick={() => scrollToSection('compare')}>
-                      Compare Alternatives
+                      How It Compares
                     </button>
-                  </div>
+                  </motion.div>
                 </div>
 
                 <div className="footer-tags">
+                  <button type="button" className="tag-button" onClick={() => scrollToSection('screenshots')}>
+                    Screenshots
+                  </button>
                   <button type="button" className="tag-button" onClick={() => scrollToSection('tested')}>
                     Tested Devices
                   </button>
                   <button type="button" className="tag-button" onClick={() => goPage('troubleshooting')}>
                     Troubleshooting
-                  </button>
-                  <button type="button" className="tag-button" onClick={() => goPage('changelog')}>
-                    Changelog
                   </button>
                 </div>
               </motion.div>
@@ -407,198 +415,335 @@ export default function App() {
           </header>
 
           <main id="main-content">
-            {/* === TASK B7: BEFORE YOU INSTALL (ABOVE INSTALL SECTION) === */}
+            {/* === SECTION 1: BEFORE YOU INSTALL (STRICTLY ABOVE DOWNLOAD) + INSTALL === */}
             <section className="section" id="before-install" aria-labelledby="before-install-heading">
               <div className="section-inner">
-                <div className="section-kicker">Read First</div>
-                <h2 className="section-title" id="before-install-heading">Before you install.</h2>
-                <p className="section-desc">
-                  Phone Headset makes real trade-offs to route Android cellular voice through your Mac’s microphone. Read these requirements and risks before downloading.
-                </p>
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Read First</div>
+                    <h2 className="section-title" id="before-install-heading">Before you install.</h2>
+                  </div>
+                  <p className="section-desc">
+                    Phone Headset uses standard Bluetooth HFP &amp; PBAP through its own userspace stack (BTstack over Skywalk). Read these trade-offs before downloading.
+                  </p>
+                </div>
 
-                <div className="before-grid">
-                  {BEFORE_YOU_INSTALL.map((item) => (
-                    <div className="before-card" key={item.title}>
-                      <div className="before-head">
-                        <AlertTriangle size={15} aria-hidden="true" />
-                        <h3>{item.title}</h3>
-                      </div>
-                      <p>{item.body}</p>
+                <dl className="editorial-list">
+                  {BEFORE_YOU_INSTALL.map((item, idx) => (
+                    <div className="editorial-row" key={item.title}>
+                      <dt>
+                        <span className="row-index">0{idx + 1}</span>
+                        <span>{item.title}</span>
+                      </dt>
+                      <dd>{item.body}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
               </div>
             </section>
 
-            {/* === TASK B8: INSTALL (DMG + SHA-256 FIRST; CURL|BASH OPTIONAL) === */}
-            <section className="section" id="install" aria-labelledby="install-heading">
+            <section className="section section-tinted" id="install" aria-labelledby="install-heading">
               <div className="section-inner">
-                <div className="section-kicker">Download · {latest.tag}</div>
-                <h2 className="section-title" id="install-heading">Install on Apple Silicon Mac.</h2>
-                <p className="section-desc">
-                  Download the DMG directly and verify its SHA-256 checksum, use the optional installer script, or build from source.
-                </p>
-
-                <div className="install-primary-card">
-                  <div className="install-primary-top">
-                    <div>
-                      <div className="install-label">Recommended · Manual DMG</div>
-                      <h3>{latest.dmgName || `PhoneHeadset-${latest.version}-macOS.dmg`}</h3>
-                      <p className="install-meta">
-                        {latest.tag} · Published {formatReleaseDate(latest.publishedAt)}
-                        {latest.dmgSize ? ` · ${formatMB(latest.dmgSize)}` : ''} · Ad-hoc signed (right-click &rarr; Open on first launch)
-                      </p>
-                    </div>
-                    <a className="btn-primary" href={latest.dmgUrl}>
-                      <Download size={14} aria-hidden="true" />
-                      <span>Download DMG</span>
-                    </a>
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Install · {latest.tag}</div>
+                    <h2 className="section-title" id="install-heading">Get Phone Headset.</h2>
                   </div>
-
-                  <div className="checksum-block">
-                    <div className="checksum-row">
-                      <span className="checksum-label">SHA-256</span>
-                      <code className="checksum-code">{latest.dmgSha256 || 'See checksums.txt in GitHub Releases'}</code>
-                      <CopyButton
-                        text={latest.dmgSha256 || ''}
-                        ariaLabel="Copy DMG SHA-256 checksum"
-                      />
-                    </div>
-                    <div className="checksum-row">
-                      <span className="checksum-label">Verify</span>
-                      <code className="checksum-code">{verifyCmd}</code>
-                      <CopyButton text={verifyCmd} ariaLabel="Copy shasum verification command" />
-                    </div>
+                  <div className="seg-tabs" role="tablist" aria-label="Installation methods">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={installTab === 'dmg'}
+                      className={`seg-tab ${installTab === 'dmg' ? 'is-active' : ''}`}
+                      onClick={() => setInstallTab('dmg')}
+                    >
+                      DMG (Recommended)
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={installTab === 'script'}
+                      className={`seg-tab ${installTab === 'script' ? 'is-active' : ''}`}
+                      onClick={() => setInstallTab('script')}
+                    >
+                      Terminal Script
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={installTab === 'source'}
+                      className={`seg-tab ${installTab === 'source' ? 'is-active' : ''}`}
+                      onClick={() => setInstallTab('source')}
+                    >
+                      Build Source
+                    </button>
                   </div>
                 </div>
 
-                <div className="install-secondary-grid">
-                  <div className="step-card">
-                    <div className="install-label">Optional · Installer Script</div>
-                    <h3>One-line Terminal install</h3>
-                    <p>
-                      Prefer inspecting scripts before running?{' '}
-                      <a className="inline-link" href={INSTALL_SCRIPT_SRC_URL} target="_blank" rel="noreferrer">
-                        Read install.sh source
+                {installTab === 'dmg' && (
+                  <div className="install-panel" role="tabpanel">
+                    <div className="install-primary-top">
+                      <div>
+                        <h3>{latest.dmgName || `PhoneHeadset-${latest.version}-macOS.dmg`}</h3>
+                        <p className="install-meta">
+                          {latest.tag} · Published {formatReleaseDate(latest.publishedAt)}
+                          {latest.dmgSize ? ` · ${formatMB(latest.dmgSize)}` : ''} · Ad-hoc signed (right-click &rarr; Open on first launch)
+                        </p>
+                      </div>
+                      <a className="btn-primary" href={latest.dmgUrl}>
+                        <Download size={14} aria-hidden="true" />
+                        <span>Download DMG</span>
                       </a>
-                      . In plain language, it checks the latest GitHub release tag, downloads the release ZIP, copies <code>PhoneHeadset.app</code> to <code>/Applications</code>, removes macOS’s quarantine flag, launches the app, and asks interactively whether to download and open the optional Siri Shortcut.
+                    </div>
+
+                    <div className="checksum-block">
+                      <div className="checksum-row">
+                        <span className="checksum-label">SHA-256</span>
+                        <code className="checksum-code">{latest.dmgSha256 || 'See checksums.txt in GitHub Releases'}</code>
+                        <CopyButton text={latest.dmgSha256 || ''} ariaLabel="Copy DMG SHA-256 checksum" />
+                      </div>
+                      <div className="checksum-row">
+                        <span className="checksum-label">Verify</span>
+                        <code className="checksum-code">{verifyCmd}</code>
+                        <CopyButton text={verifyCmd} ariaLabel="Copy shasum verification command" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {installTab === 'script' && (
+                  <div className="install-panel" role="tabpanel">
+                    <h3>Optional one-line Terminal installer</h3>
+                    <p className="panel-body">
+                      Inspect the source first at{' '}
+                      <a className="inline-link" href={INSTALL_SCRIPT_SRC_URL} target="_blank" rel="noreferrer">
+                        web/public/install.sh
+                      </a>
+                      . In plain language, it resolves the latest GitHub release tag, downloads the release ZIP, copies <code>PhoneHeadset.app</code> to <code>/Applications</code>, removes macOS’s quarantine flag, launches the app, and asks interactively whether to download and open the optional Siri Shortcut.
                     </p>
                     <div className="code-bar">
                       <code>{curlCmd}</code>
                       <CopyButton text={curlCmd} ariaLabel="Copy optional one-line install script command" />
                     </div>
                   </div>
+                )}
 
-                  <div className="step-card">
-                    <div className="install-label">Optional · Build From Source</div>
-                    <h3>Compile locally with Xcode CLT + cmake</h3>
-                    <p>
-                      Clone the repository and run <code>./build.sh --install</code>. Requires Apple Xcode Command Line Tools (<code>xcode-select --install</code>) and <code>cmake</code>. The script compiles Swift directly with <code>swiftc</code> and builds the bundled BTstack helper.
+                {installTab === 'source' && (
+                  <div className="install-panel" role="tabpanel">
+                    <h3>Build locally from source</h3>
+                    <p className="panel-body">
+                      Requires Apple Xcode Command Line Tools (<code>xcode-select --install</code>) and <code>cmake</code>. Compiles Swift directly with <code>swiftc</code> and builds the bundled BTstack helper.
                     </p>
                     <div className="code-bar">
-                      <code>git clone {REPO_URL}.git &amp;&amp; cd PhoneHeadset &amp;&amp; ./build.sh --install</code>
-                      <CopyButton
-                        text={`git clone ${REPO_URL}.git && cd PhoneHeadset && ./build.sh --install`}
-                        ariaLabel="Copy build from source command"
-                      />
+                      <code>{buildCmd}</code>
+                      <CopyButton text={buildCmd} ariaLabel="Copy build from source command" />
                     </div>
                   </div>
-                </div>
+                )}
 
-                <div className="setup-flow">
-                  <h3>After installing</h3>
-                  <ol className="numbered-list">
-                    <li>Open <strong>Phone Headset</strong> and allow Microphone and Bluetooth permissions when prompted.</li>
-                    <li>Click <strong>Connect</strong> in the menu bar, then select <strong>PhoneHeadset</strong> in your Android phone’s Bluetooth settings.</li>
-                    <li>Confirm the matching <strong>6-digit numeric code</strong> on both screens, then allow <strong>Contact sharing</strong> on your phone to sync contacts and recent calls via PBAP.</li>
-                    <li>
-                      Optional voice dialing: open <strong>Settings &rarr; Setup Siri Shortcut</strong> inside the app (or download{' '}
+                <ol className="setup-steps-row">
+                  <li>
+                    <span className="step-num">1</span>
+                    <p>Open <strong>Phone Headset</strong> and grant Microphone &amp; Bluetooth permissions.</p>
+                  </li>
+                  <li>
+                    <span className="step-num">2</span>
+                    <p>Click <strong>Connect</strong> in the menu bar and select <strong>PhoneHeadset</strong> on your Android phone.</p>
+                  </li>
+                  <li>
+                    <span className="step-num">3</span>
+                    <p>Confirm the matching <strong>6-digit code</strong> on both screens and allow Contact sharing for PBAP sync.</p>
+                  </li>
+                  <li>
+                    <span className="step-num">4</span>
+                    <p>
+                      Optional Siri: open <strong>Settings &rarr; Setup Siri Shortcut</strong> (or grab{' '}
                       <a className="inline-link" href="./Call-on-Phone.shortcut" download="Call on Phone.shortcut">
                         Call-on-Phone.shortcut
                       </a>
-                      ) and enable <strong>Shortcuts &rarr; Settings &rarr; Advanced &rarr; Allow Running Scripts</strong>.
-                    </li>
-                  </ol>
+                      ) and enable <strong>Allow Running Scripts</strong>.
+                    </p>
+                  </li>
+                </ol>
+              </div>
+            </section>
+
+            {/* === SECTION 2: INTERFACE & REAL CALL DEMO === */}
+            <section className="section" id="screenshots" aria-labelledby="screenshots-heading">
+              <div className="section-inner">
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Interface &amp; Proof</div>
+                    <h2 className="section-title" id="screenshots-heading">Native menu-bar app.</h2>
+                  </div>
+                  <p className="section-desc">
+                    Contacts, Recents, Keypad with clipboard paste &amp; DTMF, Settings, and a floating incoming/active call HUD with built-in macOS ringtones.
+                  </p>
+                </div>
+
+                <div className="shots-grid">
+                  <figure className="shot-card">
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet="./screenshots/contacts-400.webp 400w, ./screenshots/contacts.webp 720w"
+                        sizes="(max-width: 767px) 92vw, 31vw"
+                      />
+                      <img
+                        src="./screenshots/contacts.png"
+                        alt="Phone Headset Contacts tab showing a searchable list of Bluetooth-synced contacts with one-click call buttons"
+                        width="720"
+                        height="976"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </picture>
+                    <figcaption className="shot-label"><strong>Contacts</strong> — Searchable PBAP directory</figcaption>
+                  </figure>
+                  <figure className="shot-card">
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet="./screenshots/keypad-400.webp 400w, ./screenshots/keypad.webp 720w"
+                        sizes="(max-width: 767px) 92vw, 31vw"
+                      />
+                      <img
+                        src="./screenshots/keypad.png"
+                        alt="Phone Headset Keypad tab showing number entry with clipboard paste button, contact match, and 0 through 9 dial tiles"
+                        width="720"
+                        height="976"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </picture>
+                    <figcaption className="shot-label"><strong>Keypad</strong> — Paste numbers &amp; send DTMF</figcaption>
+                  </figure>
+                  <figure className="shot-card">
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet="./screenshots/bluetooth-400.webp 400w, ./screenshots/bluetooth.webp 720w"
+                        sizes="(max-width: 767px) 92vw, 31vw"
+                      />
+                      <img
+                        src="./screenshots/bluetooth.png"
+                        alt="Phone Headset Settings tab showing Bluetooth Headset toggle, paired phone status, Pair New, Sync Contacts, ringtone picker, and Siri setup"
+                        width="720"
+                        height="976"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </picture>
+                    <figcaption className="shot-label"><strong>Settings</strong> — Pairing, sync, ringtones &amp; Siri</figcaption>
+                  </figure>
+                </div>
+
+                <div className="hud-row">
+                  <figure className="shot-card">
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet="./screenshots/incoming-call-480.webp 480w, ./screenshots/incoming-call.webp 726w"
+                        sizes="(max-width: 767px) 92vw, 46vw"
+                      />
+                      <img
+                        src="./screenshots/incoming-call.png"
+                        alt="Floating macOS incoming call banner displaying caller name, phone number, Decline button, and Answer button"
+                        width="726"
+                        height="170"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </picture>
+                    <figcaption className="shot-label"><strong>Incoming Call HUD</strong> — Answer, decline, or dock</figcaption>
+                  </figure>
+                  <figure className="shot-card">
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet="./screenshots/active-call-480.webp 480w, ./screenshots/active-call.webp 726w"
+                        sizes="(max-width: 767px) 92vw, 46vw"
+                      />
+                      <img
+                        src="./screenshots/active-call.png"
+                        alt="Floating macOS active call banner showing call duration timer, Mac mic and speaker active indicator, and End button"
+                        width="726"
+                        height="170"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </picture>
+                    <figcaption className="shot-label"><strong>Active Call HUD</strong> — Live duration &amp; hang up</figcaption>
+                  </figure>
+                </div>
+
+                <div id="demo" style={{ marginTop: '24px' }}>
+                  <DemoCallPlaceholder src={null} />
                 </div>
               </div>
             </section>
 
-            {/* === TASK C12: DEMO VIDEO PLACEHOLDER === */}
-            <section className="section" id="demo" aria-labelledby="demo-heading">
+            {/* === SECTION 3: CAPABILITIES & KNOWN LIMITATIONS === */}
+            <section className="section section-tinted" id="features" aria-labelledby="features-heading">
               <div className="section-inner">
-                <div className="section-kicker">Live Proof</div>
-                <h2 className="section-title" id="demo-heading">Real call demonstration.</h2>
-                <p className="section-desc">
-                  A short recording of an actual cellular call answered on a MacBook using the Mac microphone and speakers.
-                </p>
-                <DemoCallPlaceholder src={null} />
-              </div>
-            </section>
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Capabilities &amp; Limits</div>
+                    <h2 className="section-title" id="features-heading">Standard Bluetooth HFP &amp; PBAP for Apple Silicon.</h2>
+                  </div>
+                  <p className="section-desc">
+                    Older Bluetooth calling apps for Mac were built for Intel Macs. Phone Headset is a free, open-source option built for Apple Silicon—with clear boundaries on what it can and cannot do.
+                  </p>
+                </div>
 
-            {/* === TASK A2 & A4: FEATURES & HOW BLUETOOTH WORKS === */}
-            <section className="section" id="features" aria-labelledby="features-heading">
-              <div className="section-inner">
-                <div className="section-kicker">How It Works</div>
-                <h2 className="section-title" id="features-heading">Built for Apple Silicon, using standard HFP &amp; PBAP protocols.</h2>
-                <p className="section-desc">
-                  Older Bluetooth calling apps for Mac were built for Intel Macs. Phone Headset is a free, open-source option built for Apple Silicon: it uses standard Bluetooth HFP and PBAP protocols through its own userspace Bluetooth stack (BTstack over Skywalk), which is why macOS system Bluetooth pauses while connected.
-                </p>
-
-                <div className="features-grid">
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><Mic size={16} /></div>
-                    <h3>Mac mic, wired headphones &amp; echo cancellation</h3>
-                    <p>
-                      Bridges Bluetooth HFP call audio to macOS CoreAudio <code>VoiceProcessingIO</code> (acoustic echo cancellation). Supports voice-grade audio—wideband mSBC 16 kHz when the phone supports it, or CVSD 8 kHz otherwise—using your MacBook’s mic/speakers or wired headphones.
-                    </p>
+                <div className="two-col-editorial">
+                  <div>
+                    <h3 className="col-eyebrow">What it does</h3>
+                    <ul className="clean-bullet-list">
+                      <li><strong>Mac mic, speakers &amp; wired audio:</strong> Bridges Bluetooth HFP call audio to CoreAudio <code>VoiceProcessingIO</code> (echo cancellation), supporting wideband mSBC 16 kHz when the phone supports it or CVSD 8 kHz otherwise.</li>
+                      <li><strong>PBAP contacts &amp; recent calls:</strong> Pulls your address book and recent history directly over Bluetooth without an Android companion app.</li>
+                      <li><strong>Floating call HUD &amp; dialer:</strong> First-click Answer, Decline, End, live DTMF tones, clipboard paste, and adaptive 13&Prime;–16&Prime; sizing.</li>
+                      <li><strong>6-digit pairing &amp; optional Siri:</strong> Numeric comparison pairing, non-discoverable after bonding, and a bundled &ldquo;Call on Phone&rdquo; Siri Shortcut.</li>
+                    </ul>
                   </div>
 
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><Phone size={16} /></div>
-                    <h3>Menu-bar Phone UI &amp; floating call HUD</h3>
-                    <p>
-                      Floating incoming and active call banner with built-in macOS ringtones, first-click Answer/Decline/Hang Up, and a top-left close button that moves call controls into the menu panel without ending the call. Adaptive layout for 13&Prime; to 16&Prime; screens.
-                    </p>
-                  </div>
-
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><Users size={16} /></div>
-                    <h3>Bluetooth PBAP contacts, recents &amp; DTMF keypad</h3>
-                    <p>
-                      Pulls contacts and recent call history over standard Bluetooth PBAP without installing an Android companion app. Includes clipboard paste in the dialer, live in-call DTMF tones, and a Settings button to clear locally cached contacts.
-                    </p>
-                  </div>
-
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><Shield size={16} /></div>
-                    <h3>6-digit pairing &amp; optional &ldquo;Hey Siri&rdquo; Shortcut</h3>
-                    <p>
-                      Uses 6-digit numeric comparison pairing and stays non-discoverable after pairing. Bundles an optional &ldquo;Call on Phone&rdquo; Siri Shortcut (requires enabling &ldquo;Allow Running Scripts&rdquo; in Apple Shortcuts) for phonetic contact lookup.
-                    </p>
+                  <div id="limitations">
+                    <h3 className="col-eyebrow">Known limitations</h3>
+                    <ul className="clean-bullet-list">
+                      {KNOWN_LIMITATIONS.map((lim) => (
+                        <li key={lim.title}>
+                          <strong>{lim.title}:</strong> {lim.body}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* === COMPARISON SECTION (DATA-DRIVEN FROM comparison.json) === */}
+            {/* === SECTION 4: HOW PHONE HEADSET COMPARES (comparison.json) === */}
             <ComparisonSection />
 
-            {/* === TASK A6 & C18: TESTED DEVICES TABLE + REPORT CTA === */}
-            <section className="section" id="tested" aria-labelledby="tested-heading">
+            {/* === SECTION 5: TESTED DEVICES === */}
+            <section className="section section-tinted" id="tested" aria-labelledby="tested-heading">
               <div className="section-inner">
-                <div className="section-kicker">Compatibility</div>
-                <h2 className="section-title" id="tested-heading">Tested devices.</h2>
-                <p className="section-desc">
-                  Wideband speech (mSBC 16 kHz) is used when the phone supports it; otherwise calls negotiate narrowband CVSD 8 kHz. Unverified entries below have not yet been confirmed by independent test reports.
-                </p>
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Compatibility Matrix</div>
+                    <h2 className="section-title" id="tested-heading">Tested devices.</h2>
+                  </div>
+                  <p className="section-desc">
+                    Wideband speech (mSBC 16 kHz) is used when the phone supports it; otherwise calls negotiate CVSD 8 kHz. Help expand verified hardware reports below.
+                  </p>
+                </div>
 
                 <div className="compare-wrap" tabIndex={0} role="region" aria-label="Tested devices compatibility table">
                   <table className="compare-table">
                     <thead>
                       <tr>
                         <th scope="col">Phone Model</th>
-                        <th scope="col">Android Version</th>
-                        <th scope="col">macOS Version</th>
+                        <th scope="col">Android</th>
+                        <th scope="col">macOS</th>
                         <th scope="col">Mac Model</th>
                         <th scope="col">Result</th>
                         <th scope="col">Wideband (mSBC)</th>
@@ -629,327 +774,175 @@ export default function App() {
               </div>
             </section>
 
-            {/* === TASK C13: KNOWN LIMITATIONS === */}
-            <section className="section" id="limitations" aria-labelledby="limitations-heading">
+            {/* === SECTION 6: TRUST CENTER (TABBED: SECURITY | PERMISSIONS | PRIVACY | UNINSTALL | ARCHITECTURE) === */}
+            <section className="section" id="trust" aria-labelledby="trust-heading">
               <div className="section-inner">
-                <div className="section-kicker">Scope &amp; Constraints</div>
-                <h2 className="section-title" id="limitations-heading">Known limitations.</h2>
-                <div className="features-grid">
-                  {KNOWN_LIMITATIONS.map((lim) => (
-                    <div className="feature-card" key={lim.title}>
-                      <h3>{lim.title}</h3>
-                      <p>{lim.body}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* === TASK A5: ACCURATE SECURITY SECTION === */}
-            <section className="section" id="security" aria-labelledby="security-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Security Model</div>
-                <h2 className="section-title" id="security-heading">Security: what pairing does and does not guarantee.</h2>
-                <p className="section-desc">
-                  Phone Headset is an independent open-source project and has <strong>not been independently audited</strong>. Review the scope below before deciding if it fits your threat model.
-                </p>
-
-                <div className="security-grid">
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><Lock size={16} /></div>
-                    <h3>What pairing is designed to do</h3>
-                    <ul className="plain-list">
-                      <li>Uses Bluetooth SSP 6-digit numeric comparison so you can confirm both devices show the same code before bonding.</li>
-                      <li>Stays non-discoverable after a phone is paired, unless you manually open a timed pairing window (Pair New).</li>
-                      <li>Rejects legacy weak PIN-code pairing requests.</li>
-                      <li>Publishes SHA-256 checksums for release DMGs so you can verify download integrity.</li>
-                    </ul>
+                <div className="section-header-split">
+                  <div>
+                    <div className="section-kicker">Transparency &amp; Architecture</div>
+                    <h2 className="section-title" id="trust-heading">Security, privacy &amp; internals.</h2>
                   </div>
-
-                  <div className="feature-card">
-                    <div className="feature-icon" aria-hidden="true"><AlertTriangle size={16} /></div>
-                    <h3>What it does not guarantee</h3>
-                    <ul className="plain-list">
-                      <li>Not independently security-audited.</li>
-                      <li>Ad-hoc signed, not Apple-notarized (no Apple malware scan or Developer ID signature).</li>
-                      <li>Relies on undocumented macOS Skywalk interfaces and a bundled C Bluetooth stack (BTstack).</li>
-                      <li>Local caches (contacts, call history, link keys, logs) sit in your macOS user Library folders protected by standard macOS account/FileVault encryption rather than a separate app passphrase.</li>
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="cta-bar">
-                  <p>Found a security issue? Report it privately instead of opening a public issue.</p>
-                  <a className="btn-outline" href={SECURITY_URL} target="_blank" rel="noreferrer">
-                    <span>Read SECURITY.md</span>
-                    <ArrowUpRight size={13} aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-            </section>
-
-            {/* === TASK B9: PERMISSIONS EXPLAINED === */}
-            <section className="section" id="permissions" aria-labelledby="permissions-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Transparency</div>
-                <h2 className="section-title" id="permissions-heading">Permissions explained.</h2>
-                <p className="section-desc">
-                  Every permission Phone Headset asks for—and why it is requested.
-                </p>
-
-                <div className="stack-list">
-                  {PERMISSIONS_ITEMS.map((item) => (
-                    <div className="stack-card" key={item.name}>
-                      <h3>{item.name}</h3>
-                      <p>{item.why}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* === TASK B10: PRIVACY SECTION === */}
-            <section className="section" id="privacy" aria-labelledby="privacy-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Local-First Design</div>
-                <h2 className="section-title" id="privacy-heading">Privacy &amp; local data.</h2>
-                <div className="features-grid">
-                  {PRIVACY_ITEMS.map((item) => (
-                    <div className="feature-card" key={item.title}>
-                      <div className="feature-icon" aria-hidden="true"><Eye size={16} /></div>
-                      <h3>{item.title}</h3>
-                      <p>{item.body}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* === TASK B11: UNINSTALL SECTION === */}
-            <section className="section" id="uninstall" aria-labelledby="uninstall-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Clean Removal</div>
-                <h2 className="section-title" id="uninstall-heading">How to uninstall completely.</h2>
-                <div className="uninstall-card">
-                  <div className="before-head" style={{ marginBottom: '12px' }}>
-                    <Trash2 size={16} aria-hidden="true" />
-                    <h3>Remove the app, pairing, logs, and optional Shortcut</h3>
-                  </div>
-                  <ol className="numbered-list">
-                    {UNINSTALL_STEPS.map((step) => (
-                      <li key={step}>{step}</li>
+                  <div className="seg-tabs" role="tablist" aria-label="Security, permissions, privacy, uninstall, and technical details">
+                    {[
+                      { id: 'security', label: 'Security' },
+                      { id: 'permissions', label: 'Permissions' },
+                      { id: 'privacy', label: 'Privacy' },
+                      { id: 'uninstall', label: 'Uninstall' },
+                      { id: 'architecture', label: 'Architecture' },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={trustTab === t.id}
+                        className={`seg-tab ${trustTab === t.id ? 'is-active' : ''}`}
+                        onClick={() => setTrustTab(t.id)}
+                      >
+                        {t.label}
+                      </button>
                     ))}
-                  </ol>
-                  <div className="code-bar" style={{ marginTop: '16px' }}>
-                    <code>rm -rf ~/Library/Logs/PhoneHeadset.log ~/Library/Caches/PhoneHeadset &quot;~/Library/Application Support/PhoneHeadset&quot;</code>
-                    <CopyButton
-                      text='rm -rf ~/Library/Logs/PhoneHeadset.log ~/Library/Caches/PhoneHeadset "$HOME/Library/Application Support/PhoneHeadset"'
-                      ariaLabel="Copy cleanup command for logs and cached files"
-                    />
                   </div>
                 </div>
-              </div>
-            </section>
 
-            {/* === SCREENSHOTS (LAZY-LOADED, ACCESSIBLE ALT TEXT) === */}
-            <section className="section" id="screenshots" aria-labelledby="screenshots-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Interface</div>
-                <h2 className="section-title" id="screenshots-heading">Native SwiftUI menu-bar interface.</h2>
-                <p className="section-desc">
-                  Anchored below the menu bar with Contacts, Recents, Keypad, Settings, and a floating call banner.
-                </p>
-
-                <div className="shots-grid">
-                  <figure className="shot-card">
-                    <picture>
-                      <source
-                        type="image/webp"
-                        srcSet="./screenshots/contacts-400.webp 400w, ./screenshots/contacts.webp 720w"
-                        sizes="(max-width: 767px) 92vw, 31vw"
-                      />
-                      <img
-                        src="./screenshots/contacts.png"
-                        alt="Phone Headset Contacts tab showing a searchable list of Bluetooth-synced contacts with one-click call buttons"
-                        width="720"
-                        height="976"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </picture>
-                    <figcaption className="shot-label"><strong>Contacts</strong> — Searchable Bluetooth PBAP contacts</figcaption>
-                  </figure>
-                  <figure className="shot-card">
-                    <picture>
-                      <source
-                        type="image/webp"
-                        srcSet="./screenshots/keypad-400.webp 400w, ./screenshots/keypad.webp 720w"
-                        sizes="(max-width: 767px) 92vw, 31vw"
-                      />
-                      <img
-                        src="./screenshots/keypad.png"
-                        alt="Phone Headset Keypad tab showing number entry with clipboard paste button, contact match, and 0 through 9 dial tiles"
-                        width="720"
-                        height="976"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </picture>
-                    <figcaption className="shot-label"><strong>Keypad</strong> — Dial pad with clipboard paste &amp; DTMF</figcaption>
-                  </figure>
-                  <figure className="shot-card">
-                    <picture>
-                      <source
-                        type="image/webp"
-                        srcSet="./screenshots/bluetooth-400.webp 400w, ./screenshots/bluetooth.webp 720w"
-                        sizes="(max-width: 767px) 92vw, 31vw"
-                      />
-                      <img
-                        src="./screenshots/bluetooth.png"
-                        alt="Phone Headset Settings tab showing Bluetooth Headset toggle, paired phone status, Pair New, Sync Contacts, ringtone picker, and Siri setup"
-                        width="720"
-                        height="976"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </picture>
-                    <figcaption className="shot-label"><strong>Settings</strong> — Bluetooth pairing, sync, ringtones &amp; Siri</figcaption>
-                  </figure>
-                </div>
-
-                <div className="hud-row">
-                  <figure className="shot-card">
-                    <picture>
-                      <source
-                        type="image/webp"
-                        srcSet="./screenshots/incoming-call-480.webp 480w, ./screenshots/incoming-call.webp 726w"
-                        sizes="(max-width: 767px) 92vw, 46vw"
-                      />
-                      <img
-                        src="./screenshots/incoming-call.png"
-                        alt="Floating macOS incoming call banner displaying caller name, phone number, Decline button, and Answer button"
-                        width="726"
-                        height="170"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </picture>
-                    <figcaption className="shot-label"><strong>Incoming Call HUD</strong> — Answer, decline, or dock into menu panel</figcaption>
-                  </figure>
-                  <figure className="shot-card">
-                    <picture>
-                      <source
-                        type="image/webp"
-                        srcSet="./screenshots/active-call-480.webp 480w, ./screenshots/active-call.webp 726w"
-                        sizes="(max-width: 767px) 92vw, 46vw"
-                      />
-                      <img
-                        src="./screenshots/active-call.png"
-                        alt="Floating macOS active call banner showing call duration timer, Mac mic and speaker active indicator, and End button"
-                        width="726"
-                        height="170"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </picture>
-                    <figcaption className="shot-label"><strong>Active Call HUD</strong> — Live call duration and End control</figcaption>
-                  </figure>
-                </div>
-              </div>
-            </section>
-
-            {/* === TECHNICAL DETAILS (COLLAPSIBLE) === */}
-            <section className="section" id="technical" aria-labelledby="technical-heading">
-              <div className="section-inner">
-                <div className="section-kicker">Architecture</div>
-                <h2 className="section-title" id="technical-heading">Technical details &amp; source build.</h2>
-                <p className="section-desc">
-                  Inspect how the userspace Bluetooth stack, Skywalk transport, PBAP parser, and CoreAudio bridge work.
-                </p>
-
-                <button
-                  type="button"
-                  className="btn-outline"
-                  onClick={() => setTechOpen((v) => !v)}
-                  aria-expanded={techOpen}
-                  aria-controls="tech-details-panel"
-                >
-                  <FileCode2 size={14} aria-hidden="true" />
-                  <span>{techOpen ? 'Hide Technical Details' : 'Show Technical Details'}</span>
-                  <ChevronDown
-                    size={15}
-                    aria-hidden="true"
-                    style={{
-                      transform: techOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s ease',
-                    }}
-                  />
-                </button>
-
-                <AnimatePresence>
-                  {techOpen && (
-                    <motion.div
-                      id="tech-details-panel"
-                      className="tech-panel"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      transition={{ duration: 0.25, ease: EASE }}
-                    >
-                      <div className="tech-grid">
-                        <div className="tech-card">
-                          <h4>Skywalk HCI Transport</h4>
-                          <p>When macOS Bluetooth is powered off, Apple Silicon Broadcom Skywalk IPC channels become accessible to userspace processes:</p>
-                          <ul>
-                            <li>Resolves <code>hci</code>, <code>acl</code>, and <code>sco</code> <code>IOSkywalkNexusUUID</code> channels under <code>AppleConvergedIPCRTIInterface</code> via IOKit + <code>os_channel_*</code>.</li>
-                            <li>Uses implicit RX-paced SCO flow control by masking <code>Write_Synchronous_Flow_Control_Enable</code> so Broadcom SCO transmit stays paced to the incoming air clock.</li>
-                          </ul>
-                        </div>
-
-                        <div className="tech-card">
-                          <h4>HFP Hands-Free + CoreAudio AEC</h4>
-                          <ul>
-                            <li>Bundles BlueKitchen <strong>BTstack</strong> (personal / non-commercial license; see Licensing page) implementing HFP 1.7 Hands-Free (mSBC 16 kHz wideband when supported, CVSD 8 kHz fallback).</li>
-                            <li>Bridges PCM audio to macOS <code>kAudioUnitSubType_VoiceProcessingIO</code> for acoustic echo cancellation.</li>
-                            <li>Enforces <code>SSP_IO_CAPABILITY_DISPLAY_YES_NO</code> 6-digit numeric comparison pairing.</li>
-                          </ul>
-                        </div>
-
-                        <div className="tech-card">
-                          <h4>Bluetooth PBAP Contacts &amp; Recents</h4>
-                          <ul>
-                            <li>Uses BTstack’s PBAP Client over GOEP L2CAP ERTM (with RFCOMM fallback) to pull <code>telecom/pb.vcf</code> and <code>telecom/cch.vcf</code>.</li>
-                            <li>Parses vCard 2.1/3.0 locally in Swift (line unfolding, UTF-8 <code>QUOTED-PRINTABLE</code>, and call timestamps).</li>
-                          </ul>
-                        </div>
-
-                        <div className="tech-card">
-                          <h4>Siri Shortcut Integration</h4>
-                          <p>Registers the <code>phoneheadset://</code> URL scheme and a headless <code>--match</code> CLI reading the local cache:</p>
-                          <ul>
-                            <li><code>PhoneHeadset --match &quot;Name&quot;</code> — on-device phonetic contact matcher used by the optional Shortcut.</li>
-                            <li><code>phoneheadset://call?q=Name&amp;exact=1</code>, <code>phoneheadset://answer</code>, <code>phoneheadset://hangup</code>.</li>
-                          </ul>
-                        </div>
+                {trustTab === 'security' && (
+                  <div className="trust-panel" id="security" role="tabpanel">
+                    <p className="panel-lead">
+                      Phone Headset is an independent open-source project and has <strong>not been independently audited</strong>.
+                    </p>
+                    <div className="two-col-editorial">
+                      <div>
+                        <h3 className="col-eyebrow">What pairing is designed to do</h3>
+                        <ul className="clean-bullet-list">
+                          <li>Uses Bluetooth SSP 6-digit numeric comparison so you confirm matching codes on both screens before bonding.</li>
+                          <li>Stays non-discoverable after pairing unless you manually open a timed pairing window (Pair New).</li>
+                          <li>Rejects legacy weak PIN-code pairing requests.</li>
+                          <li>Publishes SHA-256 checksums for every release DMG.</li>
+                        </ul>
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                      <div>
+                        <h3 className="col-eyebrow">What it does not guarantee</h3>
+                        <ul className="clean-bullet-list">
+                          <li>Not independently security-audited.</li>
+                          <li>Ad-hoc signed, not Apple-notarized (no Apple malware scan or Developer ID signature).</li>
+                          <li>Relies on undocumented macOS Skywalk interfaces and bundled C code (BTstack).</li>
+                          <li>Local caches sit in user Library folders protected by macOS account permissions / FileVault rather than a separate app passphrase.</li>
+                        </ul>
+                      </div>
+                    </div>
+                    <div className="trust-footer-link">
+                      <a className="btn-outline btn-sm" href={SECURITY_URL} target="_blank" rel="noreferrer">
+                        <span>Read SECURITY.md &amp; Private Reporting</span>
+                        <ArrowUpRight size={13} aria-hidden="true" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {trustTab === 'permissions' && (
+                  <div className="trust-panel" id="permissions" role="tabpanel">
+                    <dl className="editorial-list">
+                      {PERMISSIONS_ITEMS.map((item) => (
+                        <div className="editorial-row" key={item.name}>
+                          <dt>{item.name}</dt>
+                          <dd>{item.why}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+
+                {trustTab === 'privacy' && (
+                  <div className="trust-panel" id="privacy" role="tabpanel">
+                    <dl className="editorial-list">
+                      {PRIVACY_ITEMS.map((item) => (
+                        <div className="editorial-row" key={item.title}>
+                          <dt>{item.title}</dt>
+                          <dd>{item.body}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+
+                {trustTab === 'uninstall' && (
+                  <div className="trust-panel" id="uninstall" role="tabpanel">
+                    <ol className="numbered-list">
+                      {UNINSTALL_STEPS.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                    <div className="code-bar" style={{ marginTop: '18px' }}>
+                      <code>{cleanupCmd}</code>
+                      <CopyButton text={cleanupCmd} ariaLabel="Copy cleanup command for logs and cached files" />
+                    </div>
+                  </div>
+                )}
+
+                {trustTab === 'architecture' && (
+                  <div className="trust-panel" id="technical" role="tabpanel">
+                    <dl className="editorial-list">
+                      <div className="editorial-row">
+                        <dt>Skywalk HCI Transport</dt>
+                        <dd>
+                          Resolves <code>hci</code>, <code>acl</code>, and <code>sco</code> <code>IOSkywalkNexusUUID</code> channels under <code>AppleConvergedIPCRTIInterface</code> via IOKit + <code>os_channel_*</code> once macOS Bluetooth pauses, using RX-paced SCO flow control.
+                        </dd>
+                      </div>
+                      <div className="editorial-row">
+                        <dt>HFP + CoreAudio AEC</dt>
+                        <dd>
+                          Bundles BlueKitchen BTstack (personal / non-commercial license; see Licensing page) implementing HFP 1.7 (mSBC 16 kHz wideband / CVSD 8 kHz), bridged to CoreAudio <code>VoiceProcessingIO</code> for acoustic echo cancellation.
+                        </dd>
+                      </div>
+                      <div className="editorial-row">
+                        <dt>PBAP Contacts &amp; Recents</dt>
+                        <dd>
+                          Pulls <code>telecom/pb.vcf</code> and <code>telecom/cch.vcf</code> over GOEP L2CAP ERTM (RFCOMM fallback) and parses vCard 2.1/3.0 locally in Swift.
+                        </dd>
+                      </div>
+                      <div className="editorial-row">
+                        <dt>Siri Shortcut CLI &amp; URL Scheme</dt>
+                        <dd>
+                          Exposes <code>PhoneHeadset --match &quot;Name&quot;</code> for phonetic cache lookup plus <code>phoneheadset://call?q=Name&amp;exact=1</code>, <code>phoneheadset://answer</code>, and <code>phoneheadset://hangup</code>.
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
               </div>
             </section>
 
-            {/* === TASK C16: EXPANDED FAQ === */}
-            <section className="section" id="faq" aria-labelledby="faq-heading">
+            {/* === SECTION 7: CLEAN ACCORDION FAQ === */}
+            <section className="section section-tinted" id="faq" aria-labelledby="faq-heading">
               <div className="section-inner">
                 <div className="section-kicker">Questions</div>
                 <h2 className="section-title" id="faq-heading">Frequently asked questions.</h2>
-                <div className="faq-grid">
-                  {FAQ_ITEMS.map((item) => (
-                    <div className="faq-card" key={item.q}>
-                      <h3>{item.q}</h3>
-                      <p>{item.a}</p>
-                    </div>
-                  ))}
+
+                <div className="faq-accordion">
+                  {FAQ_ITEMS.map((item, idx) => {
+                    const isOpen = openFaq === idx;
+                    return (
+                      <div className="faq-item" key={item.q}>
+                        <button
+                          type="button"
+                          className="faq-trigger"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                        >
+                          <span>{item.q}</span>
+                          <ChevronDown
+                            size={16}
+                            aria-hidden="true"
+                            className={`faq-chevron ${isOpen ? 'is-open' : ''}`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="faq-answer">
+                            <p>{item.a}</p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>

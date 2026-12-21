@@ -1,11 +1,9 @@
 #!/bin/bash
-# One-line installer for Phone Headset (macOS 13+, Apple Silicon & Intel)
+# One-line installer for Phone Headset (macOS 13+, zero external dependencies)
 # Usage:
 #   curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
 
 set -euo pipefail
-
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 REPO="igotlinux/PhoneHeadset"
 SITE="https://igotlinux.github.io/PhoneHeadset"
@@ -14,9 +12,9 @@ SHORTCUT_DEST="$HOME/Downloads/Call on Phone.shortcut"
 echo ""
 echo "  Phone Headset — macOS Installer"
 echo "  --------------------------------"
+echo "  Zero Homebrew or USB dependencies required."
 echo "  This will install:"
 echo "    • PhoneHeadset.app -> /Applications"
-echo "    • scrcpy & adb (via Homebrew, if needed)"
 echo "    • Optional 'Call on Phone' Siri Shortcut"
 echo ""
 
@@ -26,7 +24,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 # 1. Resolve latest release tag via GitHub redirect (avoids api.github.com 403 rate limits)
-echo "[1/4] Finding latest Phone Headset release..."
+echo "[1/3] Finding latest Phone Headset release..."
 LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
 TAG="${LATEST_URL##*/}"
 VER="${TAG#v}"
@@ -51,38 +49,20 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "[2/4] Downloading & installing PhoneHeadset.app to ${APP_DEST}..."
+echo "[2/3] Downloading & installing PhoneHeadset.app to ${APP_DEST}..."
 curl -fSL --progress-bar "$ZIP_URL" -o "$TMP_DIR/PhoneHeadset.zip"
 ditto -xk "$TMP_DIR/PhoneHeadset.zip" "$TMP_DIR/unzipped"
 
 pkill -f "PhoneHeadset.app" >/dev/null 2>&1 || true
+pkill -f "phoneheadset-bt" >/dev/null 2>&1 || true
 rm -rf "$APP_DEST"
 cp -R "$TMP_DIR/unzipped/PhoneHeadset.app" "$APP_DEST"
 chmod +x "$APP_DEST/Contents/MacOS/PhoneHeadset"
+[[ -f "$APP_DEST/Contents/MacOS/phoneheadset-bt" ]] && chmod +x "$APP_DEST/Contents/MacOS/phoneheadset-bt"
 xattr -dr com.apple.quarantine "$APP_DEST" >/dev/null 2>&1 || true
 
-# 3. Install scrcpy & adb via Homebrew if missing
-if command -v brew >/dev/null 2>&1; then
-  NEED_SCRCPY=false
-  NEED_ADB=false
-  command -v scrcpy >/dev/null 2>&1 || NEED_SCRCPY=true
-  command -v adb    >/dev/null 2>&1 || NEED_ADB=true
-
-  if [[ "$NEED_SCRCPY" == "true" || "$NEED_ADB" == "true" ]]; then
-    echo "[3/4] Installing helper tools via Homebrew..."
-    [[ "$NEED_SCRCPY" == "true" ]] && brew install scrcpy
-    [[ "$NEED_ADB" == "true" ]]    && brew install --cask android-platform-tools
-  else
-    echo "[3/4] Helper tools (scrcpy & adb) already installed."
-  fi
-else
-  echo "[3/4] Note: Homebrew not found — PhoneHeadset.app is installed, but you also need scrcpy & adb:"
-  echo '      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
-  echo '      brew install scrcpy && brew install --cask android-platform-tools'
-fi
-
-# 4. Launch app
-echo "[4/4] Launching Phone Headset..."
+# 3. Launch app
+echo "[3/3] Launching Phone Headset..."
 open "$APP_DEST"
 
 # Optional guided Siri Shortcut install (opt-in via /dev/tty so curl | bash stays interactive)
@@ -108,7 +88,6 @@ else
 fi
 
 echo ""
-echo "  All set! Look for the phone icon in your Mac's menu bar."
-echo "  Next: enable USB or Wireless debugging on Android, plug in once,"
-echo "        and click Audio -> USB -> Wi-Fi to go completely wireless."
+echo "  All set! Click the phone icon in your Mac's menu bar -> Connect,"
+echo "  then pair 'PhoneHeadset' in your phone's Bluetooth settings."
 echo ""

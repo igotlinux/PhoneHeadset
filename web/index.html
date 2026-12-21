@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook</title>
+    <title>Phone Headset — Use Your MacBook Mic &amp; Speakers for Android Calls</title>
     <meta
       name="description"
-      content="Free, open-source macOS app to answer Android phone calls on your MacBook, sync Android contacts, dial from the menu bar, and stream phone music and call audio to Mac speakers wirelessly over Wi-Fi."
+      content="Free, open-source macOS app that turns your MacBook into a full-duplex Bluetooth headset for Android. Talk using your Mac mic or wired headphones, sync contacts and call history over Bluetooth, answer from a floating Mac popup, and dial with Siri."
     />
     <meta
       name="keywords"
-      content="Android calls on MacBook, answer Android phone calls on Mac, Android Phone Link for Mac, stream Android audio to Mac, MacBook Android headset, Android contacts on Mac, macOS Android dialer"
+      content="Android calls on MacBook, use MacBook microphone for Android calls, answer Android phone calls on Mac, MacBook Bluetooth headset for Android, Android Phone Link for Mac, Android contacts on Mac, macOS Android dialer"
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#ffffff" />
@@ -21,19 +21,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Phone Headset" />
     <meta property="og:url" content="https://igotlinux.github.io/PhoneHeadset/" />
-    <meta property="og:title" content="Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook" />
+    <meta property="og:title" content="Phone Headset — Use Your MacBook Mic &amp; Speakers for Android Calls" />
     <meta
       property="og:description"
-      content="Free macOS menu-bar app for Android. Answer incoming calls from a floating Mac popup, browse contacts, dial numbers, and stream media &amp; call audio wirelessly."
+      content="Free macOS menu-bar Phone app for Android. Full-duplex Mac mic and speakers over built-in Bluetooth, automatic Bluetooth contact sync, floating call banner, and Siri voice calling."
     />
     <meta property="og:image" content="https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Phone Headset — Answer Android Calls &amp; Stream Audio on MacBook" />
+    <meta name="twitter:title" content="Phone Headset — Use Your MacBook Mic &amp; Speakers for Android Calls" />
     <meta
       name="twitter:description"
-      content="Answer Android phone calls on your MacBook, sync contacts, and stream phone audio to Mac speakers wirelessly over Wi-Fi."
+      content="Full-duplex MacBook mic &amp; speakers for Android cellular calls over built-in Bluetooth — zero cables, zero dongles, zero USB debugging."
     />
     <meta name="twitter:image" content="https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png" />
 
@@ -54,11 +54,11 @@
             "name": "Phone Headset",
             "operatingSystem": "macOS 13+",
             "applicationCategory": "UtilitiesApplication",
-            "softwareVersion": "1.2.0",
+            "softwareVersion": "2.0.0",
             "url": "https://igotlinux.github.io/PhoneHeadset/",
             "downloadUrl": "https://github.com/igotlinux/PhoneHeadset/releases/latest",
             "screenshot": "https://igotlinux.github.io/PhoneHeadset/screenshots/contacts.png",
-            "description": "Native macOS menu-bar Phone app for Android. Answer Android phone calls on your MacBook, sync contacts and recents, dial with a keypad or Siri Shortcuts, and stream music and call audio wirelessly over Wi-Fi.",
+            "description": "Native macOS menu-bar Bluetooth Phone app for Android. Use your MacBook microphone or wired headphones and speakers on cellular calls, sync contacts and recent calls over Bluetooth PBAP, and dial with a keypad or Siri.",
             "offers": {
               "@type": "Offer",
               "price": "0",
@@ -70,26 +70,26 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "Can I answer Android phone calls on my MacBook?",
+                "name": "Can I use my MacBook microphone and wired headphones for Android phone calls?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Phone Headset shows a floating incoming call popup on your MacBook with the caller's name from your Android contacts, plays a Mac ringtone, lets you Answer or Decline with one click, and streams the caller's voice to your Mac speakers."
+                  "text": "Yes. Phone Headset runs a clean Bluetooth Hands-Free (HFP) stack directly on your Apple Silicon MacBook's built-in Bluetooth chip with CoreAudio VoiceProcessingIO acoustic echo cancellation, giving you full-duplex Mac mic (or wired headset) and speaker audio on cellular calls—with no USB dongle, no root, and no SIP changes."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does Phone Headset work wirelessly without a USB cable?",
+                "name": "Do I need a USB cable, Developer Options, or Wi-Fi setup?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. After a quick one-time setup, Phone Headset automatically discovers your Android phone on the same Wi-Fi network so you can unplug the cable and stream audio, sync contacts, and manage calls wirelessly."
+                  "text": "No. Version 2.0 works 100% over Bluetooth. Just click Connect in the menu bar and pair PhoneHeadset in your phone's normal Bluetooth settings. Your contacts, recent calls, caller ID, and full-duplex call audio all run over standard Bluetooth (HFP + PBAP)."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Can I use my MacBook microphone for Android cellular calls?",
+                "name": "Why does macOS Bluetooth pause while Phone Headset is connected?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "You hear the caller clearly on your MacBook speakers while your Android earpiece automatically lowers to minimum, and you speak into your Android phone's microphone nearby. Both macOS and unrooted Android restrict routing an external Mac microphone into cellular calls over Wi-Fi or built-in Bluetooth."
+                  "text": "Apple blocks third-party macOS apps from opening phone call audio (HFP SCO) through the system Bluetooth daemon. Phone Headset temporarily takes direct userspace control of your Mac's built-in Bluetooth controller while connected, and automatically restores macOS system Bluetooth the moment you disconnect or quit."
                 }
               },
               {
@@ -97,7 +97,7 @@
                 "name": "Is Phone Headset free and private?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your Mac and Android over your own Wi-Fi or USB connection—no accounts and no cloud servers."
+                  "text": "Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your MacBook and phone over Bluetooth—no accounts, no cloud servers, and no third-party dependencies."
                 }
               }
             ]

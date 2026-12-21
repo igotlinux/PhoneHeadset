@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.0)'
+        description: 'Release version (e.g. 2.0.0)'
         required: true
-        default: '1.0.0'
+        default: '2.0.0'
 
 permissions:
   contents: write
@@ -33,8 +33,8 @@ jobs:
           echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
           echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
 
-      - name: Install create-dmg
-        run: brew install create-dmg
+      - name: Install build tools (cmake, create-dmg)
+        run: brew install cmake create-dmg
 
       - name: Build Universal Binary, DMG, and ZIP
         env:
@@ -43,6 +43,7 @@ jobs:
           chmod +x build.sh
           ./build.sh --universal --dmg
           lipo -info build/PhoneHeadset.app/Contents/MacOS/PhoneHeadset
+          lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-bt
           ls -lh build/
 
       - name: Create GitHub Release
@@ -52,17 +53,20 @@ jobs:
           name: Phone Headset ${{ steps.ver.outputs.tag }}
           generate_release_notes: true
           body: |
-            ## Phone Headset ${{ steps.ver.outputs.tag }} (macOS Universal)
+            ## Phone Headset ${{ steps.ver.outputs.tag }} — Pure Bluetooth Edition (macOS Universal)
 
-            Runs natively on **Apple Silicon (M1/M2/M3/M4)** and **Intel Macs** (macOS 13+).
+            Use your MacBook's **built-in microphone (or wired headphones) and speakers** as a real Bluetooth Hands-Free headset for your Android phone — plus **automatic Bluetooth contact & call history sync (PBAP)**, floating incoming call HUD, in-call DTMF keypad, and Siri voice calling.
 
-            ### Install
-            1. Download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** below and drag **PhoneHeadset** into **Applications**.
-            2. Install the helper tools once in Terminal:
-               ```bash
-               brew install scrcpy android-platform-tools
-               ```
-            3. On first launch, if macOS says the app is from an unidentified developer, right-click **PhoneHeadset** → **Open** (or allow it in **System Settings → Privacy & Security**).
+            Zero cables, zero USB debugging, zero Wi-Fi setup, zero Homebrew dependencies.
+
+            ### Quick Install
+            ```bash
+            curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
+            ```
+            Or download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** below and drag **PhoneHeadset** into **Applications** (on first launch, right-click → **Open** if macOS Gatekeeper prompts).
+
+            ### Note
+            While **Bluetooth Headset Mode** is turned ON, Phone Headset temporarily takes ownership of your Mac's built-in Bluetooth controller (pausing macOS Bluetooth) and restores it automatically as soon as you switch off or quit.
           files: |
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip

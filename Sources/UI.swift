@@ -1,4 +1,4 @@
-// UI.swift — Minimal Black & White Editorial macOS Phone Panel + Floating Call HUD (matches website)
+// UI.swift — Minimal Black & White Pure-Bluetooth macOS Phone Panel + Floating Call HUD
 
 import AppKit
 import SwiftUI
@@ -17,7 +17,7 @@ private enum Theme {
     static let callRed = Color(red: 0.86, green: 0.18, blue: 0.18)
 }
 
-// MARK: - Brand Mark (Two rotated rounded bars at -35deg, matching website navbar)
+// MARK: - Brand Mark (Two rotated rounded bars at -35deg)
 
 private struct BrandMark: View {
     var size: CGFloat = 28
@@ -39,7 +39,7 @@ private struct BrandMark: View {
     }
 }
 
-// MARK: - Minimal Pill Toggle (Matches B&W Aesthetic)
+// MARK: - Minimal Pill Toggle
 
 private struct MinimalToggle: View {
     @Binding var isOn: Bool
@@ -80,7 +80,7 @@ enum PhoneTab: String, CaseIterable {
     case contacts = "Contacts"
     case recents = "Recents"
     case keypad = "Keypad"
-    case audio = "Audio"
+    case bluetooth = "Bluetooth"
 }
 
 struct MenuPopoverView: View {
@@ -91,7 +91,6 @@ struct MenuPopoverView: View {
     @State private var tab: PhoneTab
     @State private var searchText = ""
     @State private var dialText = ""
-    @State private var manualIP = ""
 
     init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
         self.state = state
@@ -109,7 +108,7 @@ struct MenuPopoverView: View {
                 activeCallCard
             }
 
-            // Custom minimal pill tab bar
+            // Minimal pill tab bar
             HStack(spacing: 3) {
                 ForEach(PhoneTab.allCases, id: \.self) { t in
                     let selected = (tab == t)
@@ -132,10 +131,10 @@ struct MenuPopoverView: View {
             // Tab Content
             Group {
                 switch tab {
-                case .contacts: contactsTab
-                case .recents:  recentsTab
-                case .keypad:   keypadTab
-                case .audio:    audioTab
+                case .contacts:  contactsTab
+                case .recents:   recentsTab
+                case .keypad:    keypadTab
+                case .bluetooth: bluetoothTab
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -185,7 +184,7 @@ struct MenuPopoverView: View {
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(state.isAnyConnected ? Theme.ink : Theme.inkSubtle)
+                        .fill(state.btConnected ? Theme.ink : Theme.inkSubtle)
                         .frame(width: 6, height: 6)
                     Text(state.connectionSummary)
                         .font(.system(size: 11))
@@ -196,20 +195,26 @@ struct MenuPopoverView: View {
 
             Spacer()
 
-            // Status pill (black when streaming, light gray when idle)
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(state.activeStream != .none ? Color.white : Theme.inkSubtle)
-                    .frame(width: 5, height: 5)
-                Text(state.activeStream == .media ? "Media" :
-                     state.activeStream == .callVoice ? "Call Audio" : "Idle")
-                    .font(.system(size: 10.5, weight: .medium))
+            // Quick 1-click Bluetooth connect/status pill
+            Button(action: { state.btEnabled.toggle() }) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(state.btEnabled ? Color.white : Theme.inkSubtle)
+                        .frame(width: 5, height: 5)
+                    Text(state.btScoActive ? "In Call" :
+                         state.btConnected ? "Connected" :
+                         state.btEnabled ? "Pairing…" : "Connect")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .foregroundColor(state.btEnabled ? .white : Theme.ink)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(state.btEnabled ? Theme.ink : Theme.surface)
+                .overlay(Capsule().stroke(state.btEnabled ? Color.clear : Theme.border, lineWidth: 1))
+                .clipShape(Capsule())
             }
-            .foregroundColor(state.activeStream != .none ? .white : Theme.inkMuted)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(state.activeStream != .none ? Theme.ink : Theme.surface)
-            .clipShape(Capsule())
+            .buttonStyle(.plain)
+            .help(state.btEnabled ? "Turn off Bluetooth Headset" : "Turn on Bluetooth Headset")
         }
     }
 
@@ -234,8 +239,8 @@ struct MenuPopoverView: View {
                     }
                 }
                 Spacer()
-                if state.activeStream == .callVoice {
-                    Text("On Mac")
+                if state.btScoActive {
+                    Text("Mac Mic")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)
@@ -279,7 +284,7 @@ struct MenuPopoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    // MARK: Tab 1 — Contacts
+    // MARK: Tab 1 — Contacts (Synced over Bluetooth PBAP)
 
     private var filteredContacts: [PhoneContact] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -314,7 +319,7 @@ struct MenuPopoverView: View {
                 .background(Theme.surface)
                 .clipShape(Capsule())
 
-                Button(action: { state.syncPhoneDirectory(force: true) }) {
+                Button(action: { state.syncPhoneDirectory() }) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(Theme.ink)
@@ -323,32 +328,43 @@ struct MenuPopoverView: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(state.isSyncingContacts || !state.adbStatus.isConnected)
-                .help("Sync contacts from phone")
+                .disabled(state.isSyncingContacts || !state.btConnected)
+                .help("Sync contacts over Bluetooth")
             }
 
             if state.isSyncingContacts && state.contacts.isEmpty {
                 VStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Syncing contacts…")
+                    Text("Syncing contacts over Bluetooth…")
                         .font(.system(size: 12))
                         .foregroundColor(Theme.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filteredContacts.isEmpty {
-                VStack(spacing: 8) {
-                    Text(state.contacts.isEmpty ? "No contacts loaded yet" : "No matching contacts")
+                VStack(spacing: 10) {
+                    Text(state.contacts.isEmpty ? "No contacts synced yet" : "No matching contacts")
                         .font(.system(size: 12.5))
                         .foregroundColor(Theme.inkMuted)
-                    if state.contacts.isEmpty && state.adbStatus.isConnected {
-                        Button("Sync Now") { state.syncPhoneDirectory(force: true) }
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .background(Theme.ink)
-                            .clipShape(Capsule())
-                            .buttonStyle(.plain)
+                    if state.contacts.isEmpty {
+                        if state.btConnected {
+                            Button("Sync Over Bluetooth") { state.syncPhoneDirectory() }
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Theme.ink)
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                        } else if !state.btEnabled {
+                            Button("Connect Bluetooth") { state.btEnabled = true }
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Theme.ink)
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -382,10 +398,11 @@ struct MenuPopoverView: View {
                                         .font(.system(size: 10.5))
                                         .foregroundColor(.white)
                                         .frame(width: 28, height: 28)
-                                        .background(Theme.ink)
+                                        .background(state.btConnected ? Theme.ink : Color.black.opacity(0.25))
                                         .clipShape(Circle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(!state.btConnected)
                                 .help("Call \(c.name)")
                             }
                             .padding(.horizontal, 10)
@@ -399,7 +416,7 @@ struct MenuPopoverView: View {
         }
     }
 
-    // MARK: Tab 2 — Recents
+    // MARK: Tab 2 — Recents (Synced over Bluetooth PBAP)
 
     private var recentsTab: some View {
         VStack(spacing: 8) {
@@ -409,10 +426,10 @@ struct MenuPopoverView: View {
                     .tracking(0.6)
                     .foregroundColor(Theme.inkSubtle)
                 Spacer()
-                Button(action: { state.syncPhoneDirectory(force: true) }) {
+                Button(action: { state.syncPhoneDirectory() }) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise").font(.system(size: 10))
-                        Text("Refresh").font(.system(size: 11, weight: .medium))
+                        Text("Sync").font(.system(size: 11, weight: .medium))
                     }
                     .foregroundColor(Theme.ink)
                     .padding(.horizontal, 10)
@@ -421,12 +438,12 @@ struct MenuPopoverView: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(state.isSyncingContacts || !state.adbStatus.isConnected)
+                .disabled(state.isSyncingContacts || !state.btConnected)
             }
 
             if state.recents.isEmpty {
                 VStack(spacing: 6) {
-                    Text("No recent calls loaded")
+                    Text("No recent calls synced")
                         .font(.system(size: 12.5))
                         .foregroundColor(Theme.inkMuted)
                 }
@@ -439,7 +456,7 @@ struct MenuPopoverView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: recentIcon(r.type))
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(r.type == 3 || r.type == 5 ? Theme.callRed : Theme.inkMuted)
+                                    .foregroundColor(r.type == 3 ? Theme.callRed : Theme.inkMuted)
                                     .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(displayName)
@@ -457,10 +474,11 @@ struct MenuPopoverView: View {
                                         .font(.system(size: 10.5))
                                         .foregroundColor(.white)
                                         .frame(width: 28, height: 28)
-                                        .background(Theme.ink)
+                                        .background(state.btConnected ? Theme.ink : Color.black.opacity(0.25))
                                         .clipShape(Circle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(!state.btConnected)
                                 .help("Call \(displayName)")
                             }
                             .padding(.horizontal, 10)
@@ -478,12 +496,11 @@ struct MenuPopoverView: View {
         switch type {
         case 2: return "arrow.up.right"
         case 3: return "arrow.down.left"
-        case 5: return "xmark"
         default: return "arrow.down.left"
         }
     }
 
-    // MARK: Tab 3 — Keypad
+    // MARK: Tab 3 — Keypad (Dial + Live In-Call DTMF)
 
     private let keypadRows: [[(String, String)]] = [
         [("1", ""), ("2", "ABC"), ("3", "DEF")],
@@ -496,7 +513,7 @@ struct MenuPopoverView: View {
         VStack(spacing: 8) {
             VStack(spacing: 3) {
                 HStack {
-                    TextField("Enter number", text: $dialText)
+                    TextField(state.isInCall ? "Send keypad tone" : "Enter number", text: $dialText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 22, weight: .light))
                         .tracking(-0.5)
@@ -528,7 +545,10 @@ struct MenuPopoverView: View {
                 ForEach(0..<keypadRows.count, id: \.self) { row in
                     HStack(spacing: 8) {
                         ForEach(keypadRows[row], id: \.0) { key in
-                            Button(action: { dialText.append(key.0) }) {
+                            Button(action: {
+                                dialText.append(key.0)
+                                if state.isInCall { state.sendDTMF(key.0) }
+                            }) {
                                 VStack(spacing: 0) {
                                     Text(key.0)
                                         .font(.system(size: 16, weight: .regular))
@@ -558,11 +578,12 @@ struct MenuPopoverView: View {
                 }
                 .foregroundColor(.white)
                 .frame(width: 150, height: 34)
-                .background(dialText.trimmingCharacters(in: .whitespaces).isEmpty ? Color.black.opacity(0.25) : Theme.ink)
+                .background((dialText.trimmingCharacters(in: .whitespaces).isEmpty || !state.btConnected)
+                            ? Color.black.opacity(0.25) : Theme.ink)
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(dialText.trimmingCharacters(in: .whitespaces).isEmpty || !state.isAnyConnected)
+            .disabled(dialText.trimmingCharacters(in: .whitespaces).isEmpty || !state.btConnected)
             .padding(.top, 2)
         }
     }
@@ -574,260 +595,159 @@ struct MenuPopoverView: View {
         dialText = ""
     }
 
-    // MARK: Tab 4 — Audio & Discovered Devices
+    // MARK: Tab 4 — Bluetooth & Ringtone
 
-    private var audioTab: some View {
+    private var bluetoothTab: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("AUDIO ROUTING")
+                Text("BLUETOOTH HEADSET")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundColor(Theme.inkSubtle)
 
-                VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Play phone media on Mac")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bluetooth Headset Mode")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(Theme.ink)
-                            Text(mediaSubtitle)
+                            Text(state.btEnabled ? state.btStatus : "Off — click to use Mac mic, speaker & contacts")
                                 .font(.system(size: 10.5))
-                                .foregroundColor(Theme.inkMuted)
+                                .foregroundColor(state.btConnected ? Theme.ink : Theme.inkMuted)
+                                .lineLimit(2)
                         }
                         Spacer()
-                        MinimalToggle(isOn: $state.mediaEnabled)
+                        MinimalToggle(isOn: $state.btEnabled)
                     }
 
-                    Divider().opacity(0.45)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Play caller's voice on Mac")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(Theme.ink)
-                            Text(callVoiceSubtitle)
-                                .font(.system(size: 10.5))
-                                .foregroundColor(Theme.inkMuted)
+                    if let addr = state.pairedPhoneAddr, !addr.isEmpty {
+                        Divider().opacity(0.45)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(state.pairedPhoneName ?? "Paired Phone")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(Theme.ink)
+                                Text(addr)
+                                    .font(.system(size: 10.5))
+                                    .foregroundColor(Theme.inkMuted)
+                            }
+                            Spacer()
+                            Text(state.btConnected ? "Connected" : "Saved")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(state.btConnected ? .white : Theme.inkMuted)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(state.btConnected ? Theme.ink : Color.white)
+                                .overlay(Capsule().stroke(state.btConnected ? Color.clear : Theme.border, lineWidth: 1))
+                                .clipShape(Capsule())
                         }
-                        Spacer()
-                        MinimalToggle(isOn: $state.callVoiceEnabled)
                     }
 
-                    Divider().opacity(0.45)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Quiet phone during calls")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(Theme.ink)
-                            Text("Lowers earpiece to min, restores after")
-                                .font(.system(size: 10.5))
-                                .foregroundColor(Theme.inkMuted)
-                        }
-                        Spacer()
-                        MinimalToggle(isOn: $state.quietPhoneDuringCalls)
-                    }
-
-                    Divider().opacity(0.45)
-
-                    HStack {
-                        Text("Ringtone")
-                            .font(.system(size: 12.5, weight: .medium))
+                    if state.btEnabled {
+                        Divider().opacity(0.45)
+                        HStack(spacing: 6) {
+                            Button("Pair New") {
+                                state.bt.startPairing()
+                                state.showToast("Discoverable: select \"PhoneHeadset\" on your phone")
+                            }
+                            .font(.system(size: 10.5, weight: .medium))
                             .foregroundColor(Theme.ink)
-                        Spacer()
-                        Picker("", selection: $state.selectedRingtone) {
-                            ForEach(AppState.availableRingtones, id: \.file) { r in
-                                Text(r.name).tag(r.file)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.white)
+                            .overlay(Capsule().stroke(Theme.borderStrong, lineWidth: 1))
+                            .clipShape(Capsule())
+                            .buttonStyle(.plain)
+
+                            if state.btConnected {
+                                Button(state.isSyncingContacts ? "Syncing…" : "Sync Contacts") {
+                                    state.syncPhoneDirectory()
+                                }
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Theme.ink)
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                                .disabled(state.isSyncingContacts)
+                            }
+
+                            Spacer()
+
+                            if state.pairedPhoneAddr != nil {
+                                Button("Forget") { state.forgetPairedPhone() }
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundColor(Theme.callRed)
+                                    .buttonStyle(.plain)
                             }
                         }
-                        .labelsHidden()
-                        .frame(width: 112)
-                        .controlSize(.small)
-
-                        Button(action: { state.toggleRingtonePreview() }) {
-                            Image(systemName: state.isPreviewingRingtone ? "stop.fill" : "play.fill")
-                                .font(.system(size: 9.5))
-                                .foregroundColor(.white)
-                                .frame(width: 24, height: 24)
-                                .background(Theme.ink)
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(state.isPreviewingRingtone ? "Stop preview" : "Preview ringtone")
                     }
+
+                    Divider().opacity(0.45)
+                    Text("Uses your Mac's built-in Bluetooth chip for full-duplex mic, speaker, and PBAP contacts. Pauses macOS Bluetooth while on and restores it on off or quit.")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(12)
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
+                Text("RINGTONE")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
+
                 HStack {
-                    Text("DISCOVERED DEVICES")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundColor(Theme.inkSubtle)
+                    Text("Incoming Call Tone")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(Theme.ink)
                     Spacer()
-                    if state.discoveredDevices.contains(where: { $0.transport == .usb && $0.isConnected }) {
-                        Button(state.isSwitchingWifi ? "…" : "USB → Wi-Fi") {
-                            state.switchToWifi()
+                    Picker("", selection: $state.selectedRingtone) {
+                        ForEach(AppState.availableRingtones, id: \.file) { r in
+                            Text(r.name).tag(r.file)
                         }
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(Theme.ink)
-                        .clipShape(Capsule())
-                        .buttonStyle(.plain)
-                        .disabled(state.isSwitchingWifi)
                     }
-                    Button(action: { state.refreshDevices() }) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(Theme.inkMuted)
+                    .labelsHidden()
+                    .frame(width: 112)
+                    .controlSize(.small)
+
+                    Button(action: { state.toggleRingtonePreview() }) {
+                        Image(systemName: state.isPreviewingRingtone ? "stop.fill" : "play.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Theme.ink)
+                            .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("Scan for USB & Wi-Fi devices")
+                    .help(state.isPreviewingRingtone ? "Stop preview" : "Preview ringtone")
                 }
+                .padding(12)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                VStack(spacing: 8) {
-                    if state.discoveredDevices.isEmpty {
-                        HStack(spacing: 8) {
-                            Image(systemName: "wifi.slash")
-                                .foregroundColor(Theme.inkSubtle)
-                                .font(.system(size: 11.5))
-                            Text("No phones found yet. Plug in USB or enable Wireless debugging on same Wi-Fi.")
-                                .font(.system(size: 11))
-                                .foregroundColor(Theme.inkMuted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        ForEach(state.discoveredDevices) { dev in
-                            let isActive = (state.adbStatus.serial == dev.address && dev.isConnected)
-                            let isBusy = (state.connectingAddress == dev.address)
-                            HStack(spacing: 8) {
-                                Image(systemName: dev.transport == .usb ? "cable.connector" :
-                                        (dev.transport == .mdns ? "antenna.radiowaves.left.and.right" : "wifi"))
-                                    .foregroundColor(isActive ? Theme.ink : Theme.inkMuted)
-                                    .font(.system(size: 12))
-                                    .frame(width: 16)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 5) {
-                                        Text(isActive ? state.displayPhoneName : dev.label)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundColor(Theme.ink)
-                                            .lineLimit(1)
-                                        if dev.transport == .mdns {
-                                            Text("Nearby")
-                                                .font(.system(size: 9, weight: .medium))
-                                                .foregroundColor(Theme.inkMuted)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 1)
-                                                .background(Color.white)
-                                                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                                                .clipShape(Capsule())
-                                        }
-                                    }
-                                    Text(dev.address + (dev.isOffline ? " • offline" : ""))
-                                        .font(.system(size: 10.5))
-                                        .foregroundColor(Theme.inkMuted)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                if isActive {
-                                    HStack(spacing: 5) {
-                                        Text("Active")
-                                            .font(.system(size: 10, weight: .medium))
-                                            .foregroundColor(.white)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(Theme.ink)
-                                            .clipShape(Capsule())
-                                        if dev.transport == .wifi {
-                                            Button(action: { state.disconnectDevice(dev) }) {
-                                                Image(systemName: "xmark")
-                                                    .font(.system(size: 9, weight: .bold))
-                                                    .foregroundColor(Theme.inkMuted)
-                                                    .frame(width: 20, height: 20)
-                                                    .background(Color.white)
-                                                    .clipShape(Circle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .help("Disconnect")
-                                        }
-                                    }
-                                } else {
-                                    Button(isBusy ? "…" : (dev.isConnected ? "Use" : "Connect")) {
-                                        state.connectToDevice(dev)
-                                    }
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundColor(Theme.ink)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(Color.white)
-                                    .overlay(Capsule().stroke(Theme.borderStrong, lineWidth: 1))
-                                    .clipShape(Capsule())
-                                    .buttonStyle(.plain)
-                                    .disabled(isBusy)
-                                }
-                            }
-                            if dev.id != state.discoveredDevices.last?.id {
-                                Divider().opacity(0.45)
-                            }
-                        }
-                    }
+                Text("SIRI VOICE DIALING")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
 
-                    Divider().opacity(0.45)
-
-                    HStack(spacing: 6) {
-                        TextField("IP:port (e.g. 192.168.1.42:5555)", text: $manualIP)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 11.5))
-                            .foregroundColor(Theme.ink)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.white)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                            .onSubmit { triggerManualConnect() }
-                        Button(state.connectingAddress != nil ? "…" : "Connect") {
-                            triggerManualConnect()
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(manualIP.trimmingCharacters(in: .whitespaces).isEmpty ? Color.black.opacity(0.25) : Theme.ink)
-                        .clipShape(Capsule())
-                        .buttonStyle(.plain)
-                        .disabled(manualIP.trimmingCharacters(in: .whitespaces).isEmpty || state.connectingAddress != nil)
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Say \"Hey Siri, Call on Phone\"")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.ink)
+                    Text("Matches your Bluetooth-synced contacts phonetically and dials over HFP using your Mac mic & speaker.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Theme.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
-    }
-
-    private func triggerManualConnect() {
-        let addr = manualIP.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !addr.isEmpty else { return }
-        state.connectAddress(addr)
-        manualIP = ""
-    }
-
-    private var mediaSubtitle: String {
-        if !state.mediaEnabled { return "Off" }
-        if !state.adbStatus.isConnected { return "Waiting for phone" }
-        if state.activeStream == .media { return "Streaming now" }
-        if state.activeStream == .callVoice { return "Paused during call" }
-        return "Starting…"
-    }
-
-    private var callVoiceSubtitle: String {
-        if !state.callVoiceEnabled { return "Off" }
-        if !state.adbStatus.isConnected { return "Waiting for phone" }
-        if state.activeStream == .callVoice { return "Streaming caller voice" }
-        return "Auto-switches during calls"
     }
 
     // MARK: Footer
@@ -897,7 +817,7 @@ struct FloatingCallBannerView: View {
                             .foregroundColor(Theme.inkMuted)
                             .lineLimit(1)
                     } else if state.isInCall {
-                        Text(state.activeStream == .callVoice ? "Caller voice on Mac" : "Audio on phone")
+                        Text(state.btScoActive ? "Mac mic & speaker active" : "Bluetooth call active")
                             .font(.system(size: 11))
                             .foregroundColor(Theme.inkMuted)
                     }
@@ -954,7 +874,6 @@ struct FloatingCallBannerView: View {
             .padding(.top, 7)
             .padding(.leading, 7)
 
-            // Small macOS-style hover dismiss button on top-left corner
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
@@ -1071,11 +990,7 @@ final class MenuPanelController {
     }
 
     func toggle(relativeTo button: NSStatusBarButton) {
-        if isShown {
-            close()
-        } else {
-            show(relativeTo: button)
-        }
+        if isShown { close() } else { show(relativeTo: button) }
     }
 
     func show(relativeTo button: NSStatusBarButton) {

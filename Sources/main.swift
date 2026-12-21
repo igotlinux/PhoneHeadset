@@ -1,4 +1,4 @@
-// main.swift — PhoneHeadset macOS menu-bar app entry point
+// main.swift — PhoneHeadset Pure-Bluetooth macOS Menu-Bar App Entry Point
 
 import AppKit
 import SwiftUI
@@ -60,10 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if state.isInCall {
             btn.image = NSImage(systemSymbolName: "phone.connection.fill", accessibilityDescription: "In Call")
             btn.title = " In Call"
-        } else if state.activeStream == .media {
-            btn.image = NSImage(systemSymbolName: "headphones", accessibilityDescription: "Streaming Media")
-            btn.title = " ♪"
-        } else if state.isAnyConnected {
+        } else if state.btConnected {
             btn.image = NSImage(systemSymbolName: "phone.fill", accessibilityDescription: "Connected")
             btn.title = " ✓"
         } else {
@@ -87,7 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 // Fast headless CLI helper for Apple Shortcuts so REAL Siri speaks & disambiguates:
 //   /Applications/PhoneHeadset.app/Contents/MacOS/PhoneHeadset --match "Drew"
-// Outputs 0 lines (no match), 1 line (clear match), or 2-5 lines (ambiguous choices).
 if let idx = CommandLine.arguments.firstIndex(of: "--match") {
     let query = CommandLine.arguments.dropFirst(idx + 1).joined(separator: " ")
     if let cache = CachedDirectory.load() {

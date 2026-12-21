@@ -5,10 +5,10 @@ import {
   X,
   Download,
   ArrowUpRight,
-  Music,
+  Mic,
   Phone,
   Users,
-  Wifi,
+  Bluetooth,
   ChevronDown,
   Copy,
   Check,
@@ -22,20 +22,20 @@ const VIDEO_URL = 'https://meez.design/web/media/ext/a9e8d581015638ec.mp4';
 
 const FAQS = [
   {
-    q: 'Can I answer Android phone calls on my MacBook?',
-    a: 'Yes. Phone Headset pops up a floating incoming call banner in the top-right corner of your MacBook with the caller’s name from your synced Android contacts, plays a built-in Mac ringtone, lets you Answer or Decline with one click, and streams the caller’s voice straight to your Mac speakers.',
+    q: 'Can I use my MacBook microphone and wired headphones for Android phone calls?',
+    a: 'Yes. Phone Headset runs a native Bluetooth Hands-Free (HFP) stack directly on your Apple Silicon MacBook’s built-in Bluetooth chip with CoreAudio VoiceProcessingIO acoustic echo cancellation, giving you full-duplex Mac mic (or any wired headset plugged into your Mac) and speaker audio on cellular calls—with no USB dongle, no root, and no SIP changes.',
   },
   {
-    q: 'Does Phone Headset work wirelessly without a USB cable?',
-    a: 'Yes. After a quick one-time setup, Phone Headset automatically discovers your Android phone on the same Wi-Fi network so you can unplug the cable and stream music, sync contacts, dial numbers, and manage calls wirelessly.',
+    q: 'Do I need a USB cable, Developer Options, or Wi-Fi setup?',
+    a: 'No. Version 2.0 works 100% over Bluetooth. Just click Connect in the menu bar and pair PhoneHeadset in your phone’s normal Bluetooth settings. Your contacts, recent calls, caller ID, keypad, and full-duplex call audio all work over standard Bluetooth (HFP + PBAP) across Android brands including Nothing, Samsung, Pixel, OnePlus, and Xiaomi/Redmi.',
   },
   {
-    q: 'Can I use my MacBook microphone for Android cellular calls?',
-    a: 'You hear the caller clearly on your MacBook speakers while your Android earpiece automatically lowers to minimum, and you speak into your Android phone’s microphone nearby. Both macOS and unrooted Android restrict injecting an external Mac microphone into cellular calls over Wi-Fi or built-in Bluetooth.',
+    q: 'Why does macOS Bluetooth pause while Phone Headset is connected?',
+    a: 'Apple blocks standard macOS apps from opening phone call audio (HFP SCO) through the system Bluetooth daemon. Phone Headset temporarily takes clean userspace ownership of your Mac’s built-in Bluetooth controller while connected, and automatically restores macOS system Bluetooth the moment you toggle off or quit.',
   },
   {
     q: 'Is Phone Headset free and private?',
-    a: 'Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your MacBook and Android phone over your own Wi-Fi or USB connection—no accounts and no cloud servers.',
+    a: 'Yes. Phone Headset is 100% free, open source (MIT License), and runs completely locally between your MacBook and phone over Bluetooth—zero accounts, zero cloud servers, and zero Homebrew dependencies.',
   },
 ];
 
@@ -56,7 +56,7 @@ export default function App() {
     setTimeout(() => scrollTo('technical'), 60);
   };
 
-  const copyBrew = () => {
+  const copyInstall = () => {
     navigator.clipboard.writeText('curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash');
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
@@ -95,8 +95,8 @@ export default function App() {
             </button>
 
             <div className="nav-tags">
-              <span>macOS 13+</span>
-              <span>Android 11+</span>
+              <span>Pure Bluetooth</span>
+              <span>Mac Mic + Speaker</span>
             </div>
           </div>
 
@@ -180,7 +180,7 @@ export default function App() {
                 transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
               >
                 <div className="dot" />
-                <span>Free &amp; open-source Mac app for Android</span>
+                <span>v2.0 — Pure Bluetooth Mac headset for Android</span>
               </motion.div>
 
               <motion.h1
@@ -190,7 +190,7 @@ export default function App() {
                 transition={{ duration: 0.8, delay: 0.8, ease: EASE }}
               >
                 <div>One Mac, Every</div>
-                <div>Call. Wirelessly.</div>
+                <div>Call. Pure Bluetooth.</div>
               </motion.h1>
 
               <motion.div
@@ -215,7 +215,7 @@ export default function App() {
                 transition={{ duration: 0.8, delay: 1.15, ease: EASE }}
               >
                 <code>curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash</code>
-                <button className="copy-btn" onClick={copyBrew} aria-label="Copy one-line install command">
+                <button className="copy-btn" onClick={copyInstall} aria-label="Copy one-line install command">
                   {copied ? <Check size={12} /> : <Copy size={12} />}
                   <span>{copied ? 'Copied' : 'Copy'}</span>
                 </button>
@@ -223,8 +223,8 @@ export default function App() {
             </div>
 
             <div className="footer-tags">
-              <button className="tag-button" onClick={() => scrollTo('features')}>Wi-Fi Audio</button>
-              <button className="tag-button" onClick={() => scrollTo('screenshots')}>Contacts &amp; Calls</button>
+              <button className="tag-button" onClick={() => scrollTo('features')}>Mac Mic &amp; Speaker</button>
+              <button className="tag-button" onClick={() => scrollTo('screenshots')}>Bluetooth Contacts</button>
               <button className="tag-button" onClick={() => scrollTo('technical')}>Siri Shortcuts</button>
             </div>
           </motion.div>
@@ -237,15 +237,15 @@ export default function App() {
           <div className="section-kicker">Everyday Simplicity</div>
           <h2 className="section-title">Your Android phone, right inside your Mac menu bar.</h2>
           <p className="section-desc">
-            No browser tabs, no cloud accounts, and no cables after setup. Keep working on your Mac while your phone stays on your desk.
+            Zero cables, zero USB debugging, zero Wi-Fi setup, and zero extra hardware. Pair over normal Bluetooth once and take real cellular calls straight from your Mac.
           </p>
 
           <div className="features-grid">
             <div className="feature-card">
-              <div className="feature-icon"><Music size={16} /></div>
-              <h3>Music and calls switch automatically</h3>
+              <div className="feature-icon"><Mic size={16} /></div>
+              <h3>Talk with your Mac mic or wired headphones</h3>
               <p>
-                Keep both switches turned on. Your phone's Spotify, YouTube, and Reels play through your Mac speakers. When a call arrives, it switches to the caller's voice—and resumes your music when you hang up.
+                Full-duplex Bluetooth Hands-Free audio with Apple VoiceProcessingIO acoustic echo cancellation. Speak through your MacBook microphone or any wired headset plugged into your Mac, and hear callers clearly with zero phone double-audio.
               </p>
             </div>
 
@@ -253,23 +253,23 @@ export default function App() {
               <div className="feature-icon"><Phone size={16} /></div>
               <h3>Floating call banner with Apple ringtones</h3>
               <p>
-                Incoming calls pop up cleanly in the top-right corner of your Mac with the caller's real name, native Mac ringtones (Reflection, Opening, Marimba), and one-click Answer or Decline.
+                Incoming calls pop up cleanly in the top-right corner of your Mac with the caller's real name, native Mac ringtones (Reflection, Opening, Marimba), one-click Answer or Decline, and a live call timer.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Users size={16} /></div>
-              <h3>Contacts, Recents, and Keypad</h3>
+              <h3>Contacts, Recents, and live DTMF Keypad</h3>
               <p>
-                Search all your Android contacts, redial recent or missed calls, or dial any number from the built-in keypad—without ever picking up your phone.
+                Syncs your full phonebook and recent call history directly over Bluetooth PBAP—working across Samsung, Pixel, Nothing, OnePlus, and Xiaomi/Redmi without Developer Options. Dial numbers or tap keypad tones during calls.
               </p>
             </div>
 
             <div className="feature-card">
-              <div className="feature-icon"><Wifi size={16} /></div>
-              <h3>Wireless discovery and real Siri voice calling</h3>
+              <div className="feature-icon"><Bluetooth size={16} /></div>
+              <h3>Built-in Bluetooth and real Siri voice dialing</h3>
               <p>
-                Automatically discovers nearby Android phones on your Wi-Fi, and ships with a ready-to-import Apple Shortcut so you can say "Hey Siri, Call on Phone"—with phonetic name matching and Siri asking "Which one?" when multiple contacts match.
+                Runs directly on your MacBook's built-in Bluetooth chip and pairs with a ready-to-import Apple Shortcut so you can say "Hey Siri, Call on Phone"—with phonetic matching and Siri asking "Which one?" when multiple contacts match.
               </p>
             </div>
           </div>
@@ -287,16 +287,16 @@ export default function App() {
 
           <div className="shots-grid">
             <div className="shot-card">
-              <img src="./screenshots/contacts.png" alt="PhoneHeadset Contacts tab" />
-              <div className="shot-label"><strong>Contacts</strong> — Instant search with one-click calling</div>
+              <img src="./screenshots/contacts.png" alt="PhoneHeadset Bluetooth-synced Contacts tab" />
+              <div className="shot-label"><strong>Contacts</strong> — Bluetooth PBAP sync with instant search and one-click calling</div>
             </div>
             <div className="shot-card">
               <img src="./screenshots/keypad.png" alt="PhoneHeadset Keypad tab" />
-              <div className="shot-label"><strong>Keypad</strong> — Full dial pad with live contact matching</div>
+              <div className="shot-label"><strong>Keypad</strong> — Full dial pad with live contact matching and in-call DTMF</div>
             </div>
             <div className="shot-card">
-              <img src="./screenshots/audio.png" alt="PhoneHeadset Audio and Discovered Devices tab" />
-              <div className="shot-label"><strong>Audio &amp; Devices</strong> — Independent switches, ringtones, and Wi-Fi discovery</div>
+              <img src="./screenshots/bluetooth.png" alt="PhoneHeadset Bluetooth Headset tab" />
+              <div className="shot-label"><strong>Bluetooth</strong> — One-click connect, pairing, PBAP sync, and ringtones</div>
             </div>
           </div>
 
@@ -307,7 +307,7 @@ export default function App() {
             </div>
             <div className="shot-card">
               <img src="./screenshots/active-call.png" alt="Floating active call HUD on Mac" />
-              <div className="shot-label"><strong>Active Call HUD</strong> — Live call timer and one-click hang up</div>
+              <div className="shot-label"><strong>Active Call HUD</strong> — Live timer with Mac mic &amp; speaker active</div>
             </div>
           </div>
         </div>
@@ -319,7 +319,7 @@ export default function App() {
           <div className="section-kicker">Getting Started</div>
           <h2 className="section-title">Set up in three simple steps.</h2>
           <p className="section-desc">
-            Works on Apple Silicon (M1–M4) and Intel Macs running macOS 13 or newer.
+            Zero Homebrew tools, zero cables, and zero Developer Options. Self-contained macOS app.
           </p>
 
           <div className="steps-grid">
@@ -327,11 +327,11 @@ export default function App() {
               <div className="step-badge">1</div>
               <h3>One-line install</h3>
               <p>
-                Open Terminal on your Mac and paste this single command—it installs PhoneHeadset into Applications, sets up scrcpy &amp; adb, downloads the Siri Shortcut, and launches the app:
+                Open Terminal on your Mac and paste this single command—it downloads PhoneHeadset.app into Applications, launches it, and optionally adds the Siri Shortcut:
               </p>
               <div className="code-bar">
                 <code>curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash</code>
-                <button className="copy-btn" onClick={copyBrew}>
+                <button className="copy-btn" onClick={copyInstall}>
                   {copied ? <Check size={12} /> : <Copy size={12} />}
                   <span>{copied ? 'Copied' : 'Copy'}</span>
                 </button>
@@ -340,17 +340,17 @@ export default function App() {
 
             <div className="step-card">
               <div className="step-badge">2</div>
-              <h3>Enable debugging on Android</h3>
+              <h3>Pair over normal Bluetooth</h3>
               <p>
-                On your phone, open Settings → About phone and tap Build number 7 times. Then go to System → Developer options and turn on USB debugging (or Wireless debugging).
+                Click the phone icon in your Mac's menu bar and press Connect. On your phone, open Bluetooth settings, pair with "PhoneHeadset", and tap Allow when prompted for Contact Sharing.
               </p>
             </div>
 
             <div className="step-card">
               <div className="step-badge">3</div>
-              <h3>Connect wirelessly &amp; add Siri</h3>
+              <h3>Call from Mac or Siri</h3>
               <p>
-                Plug in your phone once, tap Allow, click USB → Wi-Fi in the Audio tab, and unplug. Want Siri voice dialing? Download the signed Shortcut below, double-click to add, and enable "Allow Running Scripts" in Shortcuts → Settings → Advanced.
+                Your contacts and recent calls sync automatically over Bluetooth. Want hands-free voice dialing? Add the signed Siri Shortcut below and enable "Allow Running Scripts" once in Shortcuts → Settings → Advanced.
               </p>
               <div style={{ marginTop: '10px' }}>
                 <a className="btn-primary" href="./Call-on-Phone.shortcut" download="Call on Phone.shortcut">
@@ -368,13 +368,13 @@ export default function App() {
             </div>
             <ul>
               <li>
-                <strong>Phone calls use your Android's microphone:</strong> You hear callers clearly on your Mac speakers (while the phone earpiece automatically lowers to minimum), and you speak into your phone nearby. Both macOS and unrooted Android restrict routing a Mac microphone into cellular calls without extra hardware.
+                <strong>Pauses macOS Bluetooth while connected:</strong> Because macOS blocks third-party apps from opening Bluetooth HFP call audio through the system daemon, Phone Headset temporarily takes direct userspace control of your MacBook's built-in Bluetooth chip (Apple Silicon Macs with Broadcom Skywalk) while connected. Turning off Headset Mode or quitting restores macOS Bluetooth immediately.
               </li>
               <li>
-                <strong>Use on trusted Wi-Fi networks only:</strong> Wireless mode uses Android ADB over your local Wi-Fi. Prefer Android's built-in encrypted Wireless Debugging and avoid leaving debugging open on public Wi-Fi.
+                <strong>Wired headset support:</strong> Because macOS Bluetooth is paused while Headset Mode is active, use your MacBook's built-in mic and speakers—or plug in any wired 3.5 mm or USB-C headphones/mic—for crystal-clear calls.
               </li>
               <li>
-                <strong>First-launch macOS Gatekeeper notice:</strong> Because this is a free, ad-hoc signed open-source app, macOS may ask for confirmation on first open—right-click PhoneHeadset.app and choose Open.
+                <strong>First-launch macOS Gatekeeper notice:</strong> If you download the DMG manually instead of using the one-line installer, right-click PhoneHeadset.app and choose Open on first launch.
               </li>
             </ul>
           </div>
@@ -387,7 +387,7 @@ export default function App() {
           <div className="section-kicker">Under The Hood</div>
           <h2 className="section-title">Technical details &amp; source build.</h2>
           <p className="section-desc">
-            Inspect the architecture, audio pipeline, Siri URL scheme, and build commands.
+            Inspect the userspace Bluetooth stack, Skywalk transport, PBAP parser, and build commands.
           </p>
 
           <button className="btn-outline" onClick={() => setTechOpen((v) => !v)}>
@@ -412,41 +412,39 @@ export default function App() {
               >
                 <div className="tech-grid">
                   <div className="tech-card">
-                    <h4>Audio Pipeline</h4>
-                    <p>Headless <code>scrcpy</code> audio transport (<code>--no-video --no-window --no-control</code>) over Wi-Fi or USB ADB:</p>
+                    <h4>Clean-Room Skywalk HCI Transport</h4>
+                    <p>When macOS Bluetooth is powered down, the Broadcom controller's Skywalk IPC pipes become available to normal userspace processes (no root, no kext, no SIP disabled):</p>
                     <ul>
-                      <li><strong>Media:</strong> <code>--audio-source=playback</code> captures Opus media audio and silences phone playback.</li>
-                      <li><strong>Calls:</strong> Auto-switches to <code>--audio-source=voice-call-downlink</code> on call events, lowers Android <code>STREAM_VOICE_CALL</code> to 1, and restores volume on hangup.</li>
-                      <li><strong>Buffering:</strong> 120 ms on Wi-Fi, 60 ms on USB.</li>
+                      <li>Resolves <code>hci</code>, <code>acl</code>, and <code>sco</code> <code>IOSkywalkNexusUUID</code> channels under <code>AppleConvergedIPCRTIInterface</code> via IOKit + <code>os_channel_*</code>.</li>
+                      <li>Masks <code>Write_Synchronous_Flow_Control_Enable</code> so BTstack uses implicit RX-paced SCO flow control (matching Broadcom's <code>sco_num=1</code> air clock 1-for-1).</li>
                     </ul>
                   </div>
 
                   <div className="tech-card">
-                    <h4>Discovery, Contacts &amp; Call State</h4>
+                    <h4>HFP Hands-Free + CoreAudio AEC</h4>
                     <ul>
-                      <li><strong>Discovery:</strong> Combines <code>adb devices -l</code> and <code>adb mdns services</code> (<code>_adb._tcp</code> / <code>_adb-tls-connect._tcp</code>).</li>
-                      <li><strong>Call state:</strong> Remote-filtered <code>dumpsys telephony.registry</code> + <code>dumpsys telecom</code> (~150 ms per poll).</li>
-                      <li><strong>Directory:</strong> Local <code>content://com.android.contacts/data/phones</code> and <code>content://call_log/calls</code> queries. Zero cloud traffic.</li>
+                      <li>Powered by open-source <strong>BTstack (BSD-3-Clause)</strong> implementing HFP 1.7 Hands-Free (mSBC 16 kHz wideband &amp; CVSD 8 kHz + packet loss concealment).</li>
+                      <li>Full-duplex macOS <code>kAudioUnitSubType_VoiceProcessingIO</code> bridge with hardware-accelerated Acoustic Echo Cancellation, automatic gain control, and lock-free ring buffers.</li>
+                      <li>Supports caller ID (<code>+CLIP</code>), call state indicators (<code>+CIEV</code> / <code>+CLCC</code>), dialing, answering, hangup, and live in-call DTMF (<code>AT+VTS</code>).</li>
+                    </ul>
+                  </div>
+
+                  <div className="tech-card">
+                    <h4>Bluetooth PBAP Contacts &amp; Recents</h4>
+                    <ul>
+                      <li>Built-in BTstack <strong>PBAP Client</strong> over GOEP L2CAP ERTM (with automatic RFCOMM fallback) plus PBAP PCE SDP registration.</li>
+                      <li>Pulls <code>telecom/pb.vcf</code> (contacts) and <code>telecom/cch.vcf</code> (call history) with property masking (excluding photos for fast transfers).</li>
+                      <li>Native Swift vCard 2.1/3.0 parser with RFC line unfolding, UTF-8 <code>QUOTED-PRINTABLE</code> decoding, and <code>X-IRMC-CALL-DATETIME</code> timestamps.</li>
                     </ul>
                   </div>
 
                   <div className="tech-card">
                     <h4>Siri &amp; Apple Shortcuts Engine</h4>
-                    <p>Registered under <code>phoneheadset://</code> plus a fast headless <code>--match</code> CLI for native Siri voice disambiguation:</p>
+                    <p>Registered under <code>phoneheadset://</code> plus a fast headless <code>--match</code> CLI reading the Bluetooth-synced local cache:</p>
                     <ul>
-                      <li><code>PhoneHeadset --match "Drew"</code> — on-device phonetic + recents-weighted contact matcher (returns 0, 1, or 2–5 names so real Siri asks "Which one?").</li>
-                      <li><code>phoneheadset://call?q=Name&amp;exact=1</code> — dials exact chosen contact or fuzzy-matches by name/number.</li>
-                      <li><code>phoneheadset://answer</code> / <code>phoneheadset://hangup</code> — answers or ends calls.</li>
-                      <li><code>phoneheadset://media?on=1</code> — toggles media streaming.</li>
-                    </ul>
-                  </div>
-
-                  <div className="tech-card">
-                    <h4>Why Not Built-In Bluetooth Audio?</h4>
-                    <ul>
-                      <li>Modern macOS rejects phone-initiated Bluetooth HFP SCO audio links with <code>kIOReturnUnsupported (-536870201)</code> and provides no A2DP Sink role to apps.</li>
-                      <li>Unrooted Android blocks external microphone injection into cellular baseband uplink over USB/Wi-Fi.</li>
-                      <li>Zero-dependency Swift/SwiftUI binary compiled directly with <code>swiftc</code> (Universal <code>arm64</code> + <code>x86_64</code>).</li>
+                      <li><code>PhoneHeadset --match "Drew"</code> — on-device phonetic + recents-weighted contact matcher (&lt;15 ms) so real Siri asks "Which one?" on ambiguous names.</li>
+                      <li><code>phoneheadset://call?q=Name&amp;exact=1</code> — dials exact chosen contact or fuzzy-matches by name/number over HFP.</li>
+                      <li><code>phoneheadset://answer</code> / <code>phoneheadset://hangup</code> — answers or ends calls hands-free.</li>
                     </ul>
                   </div>
                 </div>
@@ -455,7 +453,7 @@ export default function App() {
                   <code>{`git clone ${REPO_URL}.git
 cd PhoneHeadset
 
-# Native build
+# Native build (auto-fetches BTstack BSD-3-Clause, requires cmake)
 ./build.sh
 
 # Universal Binary (Apple Silicon + Intel) + DMG & ZIP

@@ -8,18 +8,14 @@
     <key>CFBundleExecutable</key><string>PhoneHeadset</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>1.2.2</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>2.0.0</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Phone Headset connects to your Android phone over local Wi-Fi for wireless audio, contacts, and calls.</string>
-    <key>NSBonjourServices</key>
-    <array>
-        <string>_adb._tcp</string>
-        <string>_adb-tls-connect._tcp</string>
-    </array>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Phone Headset connects to your phone over Bluetooth for calls, microphone, speaker, and contacts.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Phone Headset uses your Mac or wired-headphone microphone during Bluetooth phone calls.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds PhoneHeadset.app (macOS 13+).
+# Builds PhoneHeadset.app v2.0.0 (macOS 13+, Pure Bluetooth HFP + PBAP).
 # Usage:
 #   ./build.sh                 Build native app into ./build/PhoneHeadset.app
 #   ./build.sh --install       Build and install into /Applications/PhoneHeadset.app
@@ -13,6 +13,11 @@ cd "$(dirname "$0")"
 if ! command -v swiftc >/dev/null 2>&1; then
   echo "Error: swiftc not found. Install Xcode Command Line Tools:" >&2
   echo "  xcode-select --install" >&2
+  exit 1
+fi
+
+if ! command -v cmake >/dev/null 2>&1; then
+  echo "Error: cmake not found. Install with: brew install cmake" >&2
   exit 1
 fi
 
@@ -52,6 +57,25 @@ cp Info.plist "$APP/Contents/Info.plist"
 if [[ -f "Assets/AppIcon.icns" ]]; then
   cp "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
+
+# Build Skywalk + BTstack Bluetooth HFP/PBAP helper (phoneheadset-bt)
+if [[ ! -d "third_party/btstack" ]]; then
+  echo "Fetching BTstack (BSD-3-Clause)..."
+  mkdir -p third_party
+  git clone --depth 1 https://github.com/bluekitchen/btstack.git third_party/btstack >/dev/null
+fi
+
+BT_CMAKE_ARGS=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0)
+if [[ "$UNIVERSAL" == "true" ]]; then
+  BT_CMAKE_ARGS+=(-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64")
+fi
+
+echo "Building Bluetooth HFP/PBAP helper (phoneheadset-bt)..."
+cmake -S Sources/BTHelper -B build/bt-helper "${BT_CMAKE_ARGS[@]}" >/dev/null
+cmake --build build/bt-helper -j >/dev/null
+cp build/bt-helper/phoneheadset-bt "$APP/Contents/MacOS/phoneheadset-bt"
+chmod +x "$APP/Contents/MacOS/phoneheadset-bt"
+
 codesign --force --deep --sign - "$APP"
 
 echo "Built $APP (v$VERSION)"

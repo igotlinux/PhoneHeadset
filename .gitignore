@@ -6,6 +6,7 @@ build/
 *.xcworkspace/
 web/node_modules/
 web/dist/
+third_party/
 
 # macOS & logs
 .DS_Store

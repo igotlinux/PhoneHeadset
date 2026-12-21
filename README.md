@@ -28,6 +28,7 @@ Most macOS tools for Android (KDE Connect, AirDroid, `scrcpy`, Pushbullet) can s
 | **Answer, decline, dial & live in-call DTMF from Mac** | **Yes** | Partial | No | No |
 | **Sync full Contacts & Recents without USB debugging** | **Yes (Bluetooth PBAP)** | Needs app/network | Blocked on Xiaomi/MIUI | No |
 | **No USB Bluetooth dongle, no root, no SIP disable** | **Yes** | Yes | Needs USB/Wi-Fi ADB | N/A |
+| **Dial Android contacts hands-free with "Hey Siri" on Mac** | **Yes (Real Siri Voice)** | No | No | No |
 | **6-digit mutual Bluetooth pairing security** | **Yes (MITM-protected)** | Local Wi-Fi | Open TCP ADB | Yes |
 
 > [!NOTE]

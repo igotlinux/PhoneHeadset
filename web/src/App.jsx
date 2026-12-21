@@ -53,6 +53,12 @@ const COMPARISON_ROWS = [
     scrcpy: 'Requires ADB',
   },
   {
+    feature: 'Dial Android contacts hands-free with "Hey Siri" on Mac',
+    ours: 'Real Siri Voice',
+    others: 'No',
+    scrcpy: 'No',
+  },
+  {
     feature: '6-digit mutual Bluetooth pairing confirmation',
     ours: 'MITM-protected',
     others: 'Local Wi-Fi',
@@ -144,7 +150,7 @@ export default function App() {
 
             <div className="nav-tags">
               <span>Real Mac Mic</span>
-              <span>Built-In Bluetooth</span>
+              <span>Hey Siri Calling</span>
             </div>
           </div>
 
@@ -232,7 +238,7 @@ export default function App() {
                 transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
               >
                 <div className="dot" />
-                <span>Real MacBook mic &amp; speakers on Android calls — zero dongles</span>
+                <span>Real MacBook mic, speakers &amp; "Hey Siri" calling for Android — pure Bluetooth</span>
               </motion.div>
 
               <motion.h1
@@ -276,8 +282,8 @@ export default function App() {
 
             <div className="footer-tags">
               <button className="tag-button" onClick={() => scrollTo('compare')}>Mac Mic + Wired Headset</button>
+              <button className="tag-button" onClick={() => scrollTo('setup')}>Hey Siri for Android</button>
               <button className="tag-button" onClick={() => scrollTo('screenshots')}>Bluetooth Contacts</button>
-              <button className="tag-button" onClick={() => scrollTo('technical')}>Siri Shortcuts</button>
             </div>
           </motion.div>
         </footer>

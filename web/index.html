@@ -87,10 +87,10 @@
               },
               {
                 "@type": "Question",
-                "name": "Why can't other Android-to-Mac apps use the Mac microphone on calls?",
+                "name": "What about HandsFree 2 or Call Connector on modern macOS?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Apple blocks third-party macOS apps from opening Bluetooth HFP SCO call audio through the system Bluetooth daemon (kIOReturnUnsupported), and unrooted Android does not allow injecting external mic audio into cellular calls over USB or Wi-Fi. Phone Headset bypasses this cleanly in userspace by temporarily taking direct control of your MacBook's built-in Bluetooth controller via Skywalk and BTstack—with zero USB dongles, zero root, and zero SIP changes."
+                  "text": "Older Mac App Store tools like HandsFree 2 and Call Connector / Connecton rely on Apple's legacy IOBluetoothHandsFreeDevice API, which returns kIOReturnUnsupported (-536870201) when opening phone SCO audio on modern macOS. Phone Headset works around this in clean userspace using Skywalk and BTstack on Apple Silicon Macs—temporarily pausing macOS system Bluetooth while Headset Mode is on and restoring it automatically on off or quit."
                 }
               },
               {

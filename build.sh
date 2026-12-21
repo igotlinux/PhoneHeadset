@@ -49,7 +49,7 @@ if [[ "$UNIVERSAL" == "true" ]]; then
   lipo -create build/PhoneHeadset-arm64 build/PhoneHeadset-x86_64 -output "$APP/Contents/MacOS/PhoneHeadset"
   rm -f build/PhoneHeadset-arm64 build/PhoneHeadset-x86_64
 else
-  swiftc -O -o "$APP/Contents/MacOS/PhoneHeadset" "${SOURCES[@]}" "${FRAMEWORKS[@]}"
+  swiftc -O -target "$(uname -m)-apple-macosx13.0" -o "$APP/Contents/MacOS/PhoneHeadset" "${SOURCES[@]}" "${FRAMEWORKS[@]}"
 fi
 
 cp Info.plist "$APP/Contents/Info.plist"
@@ -64,7 +64,7 @@ fi
 
 # Build Skywalk + BTstack Bluetooth HFP/PBAP helper (phoneheadset-bt)
 if [[ ! -d "third_party/btstack" ]]; then
-  echo "Fetching BTstack (BSD-3-Clause)..."
+  echo "Fetching BlueKitchen BTstack (personal / non-commercial license; see LICENSE)..."
   mkdir -p third_party
   git clone --depth 1 https://github.com/bluekitchen/btstack.git third_party/btstack >/dev/null
 fi

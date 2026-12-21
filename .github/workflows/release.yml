@@ -36,12 +36,12 @@ jobs:
       - name: Install build tools (cmake, create-dmg)
         run: brew install cmake create-dmg
 
-      - name: Build Universal Binary, DMG, and ZIP
+      - name: Build Apple Silicon Binary, DMG, and ZIP
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           chmod +x build.sh
-          ./build.sh --universal --dmg
+          ./build.sh --dmg
           lipo -info build/PhoneHeadset.app/Contents/MacOS/PhoneHeadset
           lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-bt
           ls -lh build/
@@ -53,20 +53,24 @@ jobs:
           name: Phone Headset ${{ steps.ver.outputs.tag }}
           generate_release_notes: true
           body: |
-            ## Phone Headset ${{ steps.ver.outputs.tag }} — Pure Bluetooth Edition (macOS Universal)
+            ## Phone Headset ${{ steps.ver.outputs.tag }} — Bluetooth HFP Mac Mic & Speakers for Android Calls
 
-            Use your MacBook's **built-in microphone (or wired headphones) and speakers** as a real Bluetooth Hands-Free headset for your Android phone — plus **automatic Bluetooth contact & call history sync (PBAP)**, floating incoming call HUD, in-call DTMF keypad, and Siri voice calling.
+            Open-source Apple Silicon macOS menu-bar app that routes Android cellular calls to your Mac's microphone and speakers over Bluetooth HFP, syncs contacts and call history via PBAP, and supports an optional Siri Shortcut.
 
-            Zero cables, zero USB debugging, zero Wi-Fi setup, zero Homebrew dependencies.
+            ### Before You Install
+            - **Pauses macOS Bluetooth while connected:** Headset Mode uses a userspace Bluetooth stack (BTstack over Skywalk), pausing macOS system Bluetooth while ON and restoring it on disconnect or quit. Other Bluetooth devices (AirPods, wireless mouse/keyboard) disconnect meanwhile; use built-in Mac audio or wired headphones.
+            - **Apple Silicon Macs:** Built for Apple Silicon Macs; relies on undocumented macOS Skywalk internals and may break after macOS updates.
+            - **Ad-hoc signed, not notarized:** Verify the SHA-256 checksum in `checksums.txt`, then use **right-click → Open** on first launch.
+            - **Not for emergency calls.**
 
-            ### Quick Install
+            ### Recommended Install (DMG + SHA-256)
+            Download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** and `checksums.txt` below, verify with `shasum -a 256`, drag **PhoneHeadset.app** into **Applications**, and right-click → **Open** on first launch.
+
+            ### Optional Installer Script
+            Inspect [`web/public/install.sh`](https://github.com/igotlinux/PhoneHeadset/blob/main/web/public/install.sh) first, then optionally run:
             ```bash
             curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
             ```
-            Or download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** below and drag **PhoneHeadset** into **Applications** (on first launch, right-click → **Open** if macOS Gatekeeper prompts).
-
-            ### Note
-            While **Bluetooth Headset Mode** is turned ON, Phone Headset temporarily takes ownership of your Mac's built-in Bluetooth controller (pausing macOS Bluetooth) and restores it automatically as soon as you switch off or quit.
           files: |
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip

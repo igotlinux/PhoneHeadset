@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-line installer for Phone Headset (macOS 13+, zero external dependencies)
+# Optional one-line installer for Phone Headset (Apple Silicon macOS)
 # Usage:
 #   curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
 
@@ -10,9 +10,9 @@ SITE="https://igotlinux.github.io/PhoneHeadset"
 SHORTCUT_DEST="$HOME/Downloads/Call on Phone.shortcut"
 
 echo ""
-echo "  Phone Headset — macOS Installer"
-echo "  --------------------------------"
-echo "  Zero Homebrew or USB dependencies required."
+echo "  Phone Headset — Apple Silicon macOS Installer"
+echo "  ---------------------------------------------"
+echo "  Note: While Headset Mode is ON, macOS system Bluetooth pauses."
 echo "  This will install:"
 echo "    • PhoneHeadset.app -> /Applications"
 echo "    • Optional 'Call on Phone' Siri Shortcut"

@@ -6,7 +6,12 @@ on:
       - main
     paths:
       - 'web/**'
+      - 'README.md'
+      - 'SECURITY.md'
+      - 'scripts/check-claims.mjs'
       - '.github/workflows/pages.yml'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +36,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+
+      - name: Check site & README for banned absolute claims
+        run: node scripts/check-claims.mjs
+
+      - name: Fetch GitHub Releases & SHA-256 checksums
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node web/scripts/fetch-releases.mjs
 
       - name: Install & Build Vite site
         working-directory: web

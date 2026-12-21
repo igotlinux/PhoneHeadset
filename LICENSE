@@ -19,3 +19,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+THIRD-PARTY DEPENDENCY NOTICE — BLUEKITCHEN BTSTACK
+-------------------------------------------------------------------------------
+
+The MIT License above applies to the original Phone Headset source code in this
+repository. Compiled release binaries (and local builds that fetch and link
+third_party/btstack) bundle BlueKitchen BTstack, which is licensed separately
+by BlueKitchen GmbH and includes Clause 4 restricting redistribution, use, or
+modification to personal, non-commercial benefit:
+
+  "4. Any redistribution, use, or modification is done solely for personal
+   benefit and not for any commercial purpose or for monetary gain."
+
+Commercial licensing options for BTstack are available from BlueKitchen GmbH
+(contact@bluekitchen-gmbh.com). See https://github.com/bluekitchen/btstack/blob/master/LICENSE
+for the full verbatim BTstack license text.

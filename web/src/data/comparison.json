@@ -1,0 +1,71 @@
+{
+  "lastChecked": "2026-12-21",
+  "groups": [
+    {
+      "title": "Talk through your Mac's mic and speakers (Bluetooth)",
+      "apps": [
+        {
+          "name": "Phone Headset",
+          "price": "Free",
+          "openSource": "Yes (MIT)",
+          "talkThroughMac": "Yes",
+          "connection": "Bluetooth (HFP/PBAP, own Bluetooth stack)",
+          "appleSilicon": "Yes (Apple Silicon only)",
+          "notes": "Pauses macOS Bluetooth while connected. Ad-hoc signed, not notarized. New project."
+        },
+        {
+          "name": "Call Connector",
+          "price": "$5.99",
+          "openSource": "No",
+          "talkThroughMac": "Yes",
+          "connection": "Bluetooth",
+          "appleSilicon": "Unverified",
+          "notes": "Mac App Store. Requires macOS 10.15 or later. Mixed reviews on reliability."
+        },
+        {
+          "name": "BluePhoneElite",
+          "price": "Free",
+          "openSource": "Unverified",
+          "talkThroughMac": "Yes (per its listing)",
+          "connection": "Bluetooth",
+          "appleSilicon": "Unverified",
+          "notes": "Listed on SourceForge. No user reviews. Current macOS support unverified."
+        },
+        {
+          "name": "PhoneCall - Handsfree",
+          "price": "$2.99",
+          "openSource": "No",
+          "talkThroughMac": "Yes (per its listing)",
+          "connection": "Bluetooth",
+          "appleSilicon": "Unverified",
+          "notes": "Mac App Store. Requires macOS 10.10 or later."
+        }
+      ]
+    },
+    {
+      "title": "Control calls from your Mac (audio stays on the phone)",
+      "apps": [
+        {
+          "name": "Unison",
+          "price": "Free",
+          "openSource": "Unverified",
+          "talkThroughMac": "No (audio stays on phone)",
+          "connection": "Wi-Fi",
+          "appleSilicon": "Unverified",
+          "notes": "Answer, decline, hang up and dial from the Mac. Requires macOS 14 or later."
+        },
+        {
+          "name": "Synqed",
+          "price": "7-day trial, then paid licence",
+          "openSource": "No",
+          "talkThroughMac": "Unverified",
+          "connection": "Wi-Fi",
+          "appleSilicon": "Yes (Apple silicon or Intel)",
+          "notes": "Syncs texts, calls, notifications, clipboard, files and screen. Requires macOS 14 or later."
+        }
+      ]
+    }
+  ],
+  "legacyFootnote": "HandsFree 2 (Tunabelly Software) is an older Bluetooth calling app. Its listings describe it as Intel-only, version 2.6.5, released in 2015.",
+  "notComparedFootnote": "Apple's built-in Phone/Continuity calling works with iPhone only, so it is not an option for Android."
+}

@@ -104,6 +104,13 @@ Wideband speech (`mSBC 16 kHz`) is used when the phone supports it; otherwise ca
 - Full troubleshooting guide (pairing failures, contacts not syncing, no audio, restoring Bluetooth, reading logs): https://igotlinux.github.io/PhoneHeadset/#/troubleshooting
 - Log file: `~/Library/Logs/PhoneHeadset.log` (redact personal phone numbers and Bluetooth addresses before sharing).
 
+## Contributing
+
+Contributions, device test reports, bug fixes, and PRs are welcome!
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for local build instructions, branching (`main` for releases, `dev` for integration), and PR guidelines.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- Browse open [`good first issue`](https://github.com/igotlinux/PhoneHeadset/labels/good%20first%20issue) items or submit a [Compatibility Report](https://github.com/igotlinux/PhoneHeadset/issues/new?template=compatibility-report.md).
+
 ## Licensing & Trademarks
 
 - **Phone Headset application source:** Licensed under the [MIT License](LICENSE).

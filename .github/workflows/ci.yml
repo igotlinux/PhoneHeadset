@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-claims:
+    name: Website Build & Claim Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check README & site for banned absolute claims
+        run: node scripts/check-claims.mjs
+
+      - name: Build website
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+  macos-app:
+    name: macOS App Build (arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install cmake
+        run: brew install cmake
+
+      - name: Compile Swift app & BTstack helper
+        run: |
+          chmod +x build.sh
+          ./build.sh
+          lipo -info build/PhoneHeadset.app/Contents/MacOS/PhoneHeadset
+          lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-bt

@@ -1,0 +1,26 @@
+# GitHub automated PR release notes categories
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+    - title: Bluetooth & Audio
+      labels:
+        - bluetooth
+    - title: Website & Documentation
+      labels:
+        - documentation
+        - website
+    - title: Other Changes
+      labels:
+        - "*"

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 2.0.0)'
+        description: 'Release version (e.g. 2.0.4)'
         required: true
-        default: '2.0.0'
+        default: '2.0.4'
 
 permissions:
   contents: write
@@ -18,8 +18,10 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for changelog & contributors)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve version
         id: ver
@@ -46,30 +48,20 @@ jobs:
           lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-bt
           ls -lh build/
 
+      - name: Generate Release Notes (What's Changed + Contributors + Checksums)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/generate-release-notes.mjs "${{ steps.ver.outputs.tag }}" build/release-notes.md
+          cat build/release-notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: Phone Headset ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
-          body: |
-            ## Phone Headset ${{ steps.ver.outputs.tag }} — Bluetooth HFP Mac Mic & Speakers for Android Calls
-
-            Open-source Apple Silicon macOS menu-bar app that routes Android cellular calls to your Mac's microphone and speakers over Bluetooth HFP, syncs contacts and call history via PBAP, and supports an optional Siri Shortcut.
-
-            ### Quick Notes
-            - **Apple Silicon Macs (M1–M4):** Native `arm64` build targeting macOS 13+.
-            - **Bluetooth pause:** While Headset Mode is ON, macOS system Bluetooth pauses for other devices (AirPods, Bluetooth mouse) and turns back on automatically when you disconnect or quit.
-            - **First launch:** Ad-hoc signed (not notarized) — verify `checksums.txt`, then use **right-click → Open** once.
-
-            ### Recommended Install (DMG + SHA-256)
-            Download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** and `checksums.txt` below, verify with `shasum -a 256`, drag **PhoneHeadset.app** into **Applications**, and right-click → **Open** on first launch.
-
-            ### Optional Installer Script
-            Inspect [`web/public/install.sh`](https://github.com/igotlinux/PhoneHeadset/blob/main/web/public/install.sh) first, then optionally run:
-            ```bash
-            curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
-            ```
+          body_path: build/release-notes.md
           files: |
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip

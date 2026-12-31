@@ -447,6 +447,10 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
                 is_ringing_now = 0;
                 close_pairing_window();
                 hfp_hf_activate_calling_line_notification(acl_handle);
+                // Disable phone/AG-side EC/NR (AT+NREC=0) so macOS VoiceProcessingIO AEC
+                // runs without a second echo canceller fighting in series.
+                uint8_t nrec_st = hfp_hf_deactivate_echo_canceling_and_noise_reduction(acl_handle);
+                fprintf(stderr, "[hfp] requested AT+NREC=0 (disable AG EC/NR): status=0x%02x\n", nrec_st);
                 gap_remote_name_request(remote_addr, 0x00, 0x0000);
                 emit_json_str("connected", "addr", bd_addr_to_str(remote_addr));
                 btstack_run_loop_remove_timer(&pbap_auto_timer);
@@ -488,6 +492,13 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
             sco_handle = HCI_CON_HANDLE_INVALID;
             sco_stop_audio();
             break;
+
+        case HFP_SUBEVENT_ECHO_CANCELING_AND_NOISE_REDUCTION_DEACTIVATE: {
+            uint8_t st = hfp_subevent_echo_canceling_and_noise_reduction_deactivate_get_status(event);
+            fprintf(stderr, "[hfp] AG EC/NR deactivate (AT+NREC=0) result: status=0x%02x (%s)\n",
+                    st, st == ERROR_CODE_SUCCESS ? "OK" : "unsupported/rejected");
+            break;
+        }
 
         case HFP_SUBEVENT_START_RINGING:
         case HFP_SUBEVENT_RING:

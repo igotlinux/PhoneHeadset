@@ -116,18 +116,16 @@ private struct KeypadTileLabel: View {
 
 private struct KeypadTileStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        ZStack {
-            configuration.label
-            if configuration.isPressed {
+        configuration.label
+            .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color.black.opacity(0.14))
+                    .fill(Color.black.opacity(configuration.isPressed ? 0.14 : 0))
                     .allowsHitTesting(false)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-        .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
-        .modifier(PointerCursorModifier(enabled: true))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .modifier(PointerCursorModifier(enabled: true))
     }
 }
 
@@ -883,22 +881,32 @@ struct MenuPopoverView: View {
                 }
             }
 
-            let callDisabled = sanitizeDialString(dialText).isEmpty || !state.btConnected
-            Button(action: triggerDial) {
-                ZStack {
-                    Capsule().fill(callDisabled ? Color.black.opacity(0.25) : Theme.ink)
-                    HStack(spacing: 7) {
-                        Image(systemName: "phone.fill").font(.system(size: 12))
-                        Text("Call").font(.system(size: 13, weight: .medium))
+            let hasNumber = !sanitizeDialString(dialText).isEmpty
+            let callDisabled = !hasNumber || !state.btConnected
+            VStack(spacing: 4) {
+                Button(action: triggerDial) {
+                    ZStack {
+                        Capsule().fill(callDisabled ? Color.black.opacity(0.25) : Theme.ink)
+                        HStack(spacing: 7) {
+                            Image(systemName: "phone.fill").font(.system(size: 12))
+                            Text("Call").font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundColor(.white)
+                        .allowsHitTesting(false)
                     }
-                    .foregroundColor(.white)
-                    .allowsHitTesting(false)
+                    .frame(width: 164, height: compact ? 32 : 38)
+                    .contentShape(Capsule())
                 }
-                .frame(width: 164, height: compact ? 32 : 38)
-                .contentShape(Capsule())
+                .buttonStyle(TactileButtonStyle(enabled: !callDisabled))
+                .disabled(callDisabled)
+                .help(!state.btConnected ? "Click Connect above to enable Bluetooth Headset first" : "Call")
+
+                if !state.btConnected && !compact {
+                    Text("Click Connect above to place calls")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Theme.inkSubtle)
+                }
             }
-            .buttonStyle(TactileButtonStyle(enabled: !callDisabled))
-            .disabled(callDisabled)
             .padding(.top, compact ? 0 : 4)
 
             Spacer(minLength: 0)
@@ -923,6 +931,10 @@ struct MenuPopoverView: View {
     private func triggerDial() {
         let n = sanitizeDialString(dialText)
         guard !n.isEmpty else { return }
+        guard state.btConnected else {
+            state.showToast("Click Connect first to place calls")
+            return
+        }
         state.dial(n)
         dialText = ""
     }

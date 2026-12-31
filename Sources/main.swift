@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     var menuPanel: MenuPanelController!
     var logWindow: LogWindow?
+    var transcriptsWindow: TranscriptsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installEditMenu()
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuPanel = MenuPanelController(
             rootView: MenuPopoverView(
                 state: state,
+                onOpenTranscripts: { [weak self] in self?.showTranscripts() },
                 onShowLog: { [weak self] in self?.showLog() },
                 onQuit: { NSApp.terminate(nil) }
             )
@@ -152,6 +154,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if logWindow == nil { logWindow = LogWindow() }
         NSApp.activate(ignoringOtherApps: true)
         logWindow?.window.makeKeyAndOrderFront(nil)
+    }
+
+    func showTranscripts() {
+        menuPanel.close()
+        if transcriptsWindow == nil {
+            transcriptsWindow = TranscriptsWindowController(manager: state.transcription, appState: state)
+        }
+        transcriptsWindow?.show()
     }
 }
 

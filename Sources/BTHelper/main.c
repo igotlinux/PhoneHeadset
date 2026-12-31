@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "btstack.h"
@@ -54,6 +55,21 @@ static int16_t cvsd_out_buf[256];
 static uint32_t stat_sco_tx = 0;
 static uint32_t stat_sco_rx = 0;
 static uint32_t stat_sco_tx_err = 0;
+
+// Optional opt-in dual-track call capture (local AEC mic + remote caller) for local Whisper transcription.
+// OFF by default; files are created with 0600 permissions inside a 0700 private tmp folder and unlinked
+// immediately after transcription completes (or if cancelled/aborted).
+static int capture_enabled = 0;
+static int capture_active = 0;
+static int capture_rate = 16000;
+static uint32_t capture_seq = 0;
+static char capture_dir[544];
+static char capture_local_path[600];
+static char capture_remote_path[600];
+static FILE *capture_local_fp = NULL;
+static FILE *capture_remote_fp = NULL;
+static uint32_t capture_local_bytes = 0;
+static uint32_t capture_remote_bytes = 0;
 
 // PBAP sync state machine
 typedef enum {
@@ -115,11 +131,113 @@ static void emit_json_str2(const char *event, const char *k1, const char *v1, co
     fflush(stdout);
 }
 
+// MARK: - Dual-Track WAV Capture (Opt-In for Local Transcription)
+
+static void wav_write_header(FILE *fp, uint32_t sample_rate, uint32_t data_bytes) {
+    uint8_t h[44];
+    uint32_t riff_size = 36u + data_bytes;
+    uint32_t byte_rate = sample_rate * 2u; // 16-bit mono
+    memcpy(h + 0, "RIFF", 4);
+    little_endian_store_32(h, 4, riff_size);
+    memcpy(h + 8, "WAVE", 4);
+    memcpy(h + 12, "fmt ", 4);
+    little_endian_store_32(h, 16, 16);
+    little_endian_store_16(h, 20, 1); // PCM
+    little_endian_store_16(h, 22, 1); // mono
+    little_endian_store_32(h, 24, sample_rate);
+    little_endian_store_32(h, 28, byte_rate);
+    little_endian_store_16(h, 32, 2); // block align
+    little_endian_store_16(h, 34, 16); // bits per sample
+    memcpy(h + 36, "data", 4);
+    little_endian_store_32(h, 40, data_bytes);
+    fseek(fp, 0, SEEK_SET);
+    fwrite(h, 1, sizeof(h), fp);
+}
+
+static FILE *open_private_wav(const char *path, uint32_t sample_rate) {
+    int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    if (fd < 0) return NULL;
+    FILE *fp = fdopen(fd, "wb");
+    if (!fp) {
+        close(fd);
+        unlink(path);
+        return NULL;
+    }
+    wav_write_header(fp, sample_rate, 0);
+    return fp;
+}
+
+static void capture_begin_session(int sample_rate) {
+    if (!capture_enabled || capture_active || capture_dir[0] == '\0') return;
+    mkdir(capture_dir, 0700);
+    capture_rate = (sample_rate == 8000) ? 8000 : 16000;
+    capture_seq++;
+    long long ts = (long long)time(NULL);
+    snprintf(capture_local_path, sizeof(capture_local_path), "%s/call_%lld_%u_local.wav", capture_dir, ts, capture_seq);
+    snprintf(capture_remote_path, sizeof(capture_remote_path), "%s/call_%lld_%u_remote.wav", capture_dir, ts, capture_seq);
+    capture_local_fp = open_private_wav(capture_local_path, (uint32_t)capture_rate);
+    capture_remote_fp = open_private_wav(capture_remote_path, (uint32_t)capture_rate);
+    capture_local_bytes = 0;
+    capture_remote_bytes = 0;
+    if (capture_local_fp && capture_remote_fp) {
+        capture_active = 1;
+        fprintf(stderr, "[capture] started dual-track %dHz WAV capture\n", capture_rate);
+    } else {
+        if (capture_local_fp) { fclose(capture_local_fp); capture_local_fp = NULL; }
+        if (capture_remote_fp) { fclose(capture_remote_fp); capture_remote_fp = NULL; }
+        unlink(capture_local_path);
+        unlink(capture_remote_path);
+        fprintf(stderr, "[capture] failed to open private capture files\n");
+    }
+}
+
+static void capture_write_pcm(FILE *fp, uint32_t *counter, const int16_t *samples, int count) {
+    if (!fp || !samples || count <= 0) return;
+    // Cap individual call capture at ~2 hours of 16 kHz mono (~230 MB) to guard disk space
+    if (*counter > 230000000u) return;
+    size_t bytes = (size_t)count * sizeof(int16_t);
+    if (fwrite(samples, 1, bytes, fp) == bytes) {
+        *counter += (uint32_t)bytes;
+    }
+}
+
+static void capture_finish_session(int emit_ready) {
+    if (!capture_active) return;
+    capture_active = 0;
+    if (capture_local_fp) {
+        wav_write_header(capture_local_fp, (uint32_t)capture_rate, capture_local_bytes);
+        fclose(capture_local_fp);
+        capture_local_fp = NULL;
+    }
+    if (capture_remote_fp) {
+        wav_write_header(capture_remote_fp, (uint32_t)capture_rate, capture_remote_bytes);
+        fclose(capture_remote_fp);
+        capture_remote_fp = NULL;
+    }
+    uint32_t min_bytes = (uint32_t)capture_rate; // >= 0.5s of 16-bit mono PCM
+    if (emit_ready && (capture_local_bytes >= min_bytes || capture_remote_bytes >= min_bytes)) {
+        const char *codec_name = (negotiated_codec == HFP_CODEC_MSBC) ? "mSBC 16kHz" : "CVSD 8kHz";
+        printf("{\"event\":\"capture_ready\",\"local_path\":\"");
+        print_json_escaped(capture_local_path);
+        printf("\",\"remote_path\":\"");
+        print_json_escaped(capture_remote_path);
+        printf("\",\"rate\":\"%d\",\"codec\":\"%s\"}\n", capture_rate, codec_name);
+        fflush(stdout);
+        fprintf(stderr, "[capture] finalized local=%uB remote=%uB (%dHz)\n",
+                capture_local_bytes, capture_remote_bytes, capture_rate);
+    } else {
+        unlink(capture_local_path);
+        unlink(capture_remote_path);
+        fprintf(stderr, "[capture] discarded short/cancelled capture\n");
+    }
+}
+
 // MARK: - SCO Audio Pipeline
 
 static void on_msbc_decoded(int16_t *data, int num_samples, int num_channels, int sample_rate, void *ctx) {
     (void)num_channels; (void)sample_rate; (void)ctx;
     coreaudio_bridge_push_speaker(data, num_samples);
+    if (capture_active) capture_write_pcm(capture_remote_fp, &capture_remote_bytes, data, num_samples);
 }
 
 static void sco_start_audio(uint8_t codec) {
@@ -131,10 +249,12 @@ static void sco_start_audio(uint8_t codec) {
         hfp_msbc_init();
         btstack_sbc_decoder_init(&msbc_dec, SBC_MODE_mSBC, on_msbc_decoded, NULL);
         coreaudio_bridge_start(16000);
+        capture_begin_session(16000);
         emit_json_str("sco_open", "codec", "mSBC 16kHz");
     } else {
         btstack_cvsd_plc_init(&cvsd_plc);
         coreaudio_bridge_start(8000);
+        capture_begin_session(8000);
         emit_json_str("sco_open", "codec", "CVSD 8kHz");
     }
     fprintf(stderr, "[sco] started codec=%u handle=0x%04x pkt_len=%u\n",
@@ -148,6 +268,7 @@ static void sco_stop_audio(void) {
     if (negotiated_codec == HFP_CODEC_MSBC) {
         hfp_msbc_deinit();
     }
+    capture_finish_session(1);
     emit_json_str("sco_closed", NULL, NULL);
 }
 
@@ -173,6 +294,7 @@ static void sco_send_next_packet(void) {
                 int n = hfp_msbc_num_audio_samples_per_frame(); // 120 samples = 7.5ms at 16kHz
                 if (n > 256) n = 256;
                 coreaudio_bridge_pop_mic(mic_frame_buf, n);
+                if (capture_active) capture_write_pcm(capture_local_fp, &capture_local_bytes, mic_frame_buf, n);
                 hfp_msbc_encode_audio_frame(mic_frame_buf);
             }
             int avail = hfp_msbc_num_bytes_in_stream();
@@ -187,6 +309,7 @@ static void sco_send_next_packet(void) {
         int samples = sco_payload_len / 2;
         if (samples > 256) samples = 256;
         coreaudio_bridge_pop_mic(mic_frame_buf, samples);
+        if (capture_active) capture_write_pcm(capture_local_fp, &capture_local_bytes, mic_frame_buf, samples);
         for (int i = 0; i < samples; i++) {
             little_endian_store_16(dst, i * 2, (uint16_t)mic_frame_buf[i]);
         }
@@ -226,6 +349,7 @@ static void sco_receive_packet(uint8_t *packet, uint16_t size) {
         }
         btstack_cvsd_plc_process_data(&cvsd_plc, status_flags != 0, in_pcm, (uint16_t)num_samples, cvsd_out_buf);
         coreaudio_bridge_push_speaker(cvsd_out_buf, num_samples);
+        if (capture_active) capture_write_pcm(capture_remote_fp, &capture_remote_bytes, cvsd_out_buf, num_samples);
     }
 }
 
@@ -661,6 +785,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
 static void handle_command(const char *line) {
     if (strcmp(line, "QUIT") == 0) {
         pbap_close_file();
+        if (capture_active) capture_finish_session(0);
         if (sco_handle != HCI_CON_HANDLE_INVALID) sco_stop_audio();
         hci_power_control(HCI_POWER_OFF);
         exit(0);
@@ -737,6 +862,18 @@ static void handle_command(const char *line) {
         if (acl_handle != HCI_CON_HANDLE_INVALID) {
             hfp_hf_send_dtmf_code(acl_handle, line[5]);
         }
+    } else if (strcmp(line, "CAPTURE_ON") == 0) {
+        capture_enabled = 1;
+        fprintf(stderr, "[capture] opt-in call capture enabled\n");
+        if (sco_handle != HCI_CON_HANDLE_INVALID && !capture_active) {
+            capture_begin_session(negotiated_codec == HFP_CODEC_MSBC ? 16000 : 8000);
+        }
+    } else if (strcmp(line, "CAPTURE_OFF") == 0) {
+        capture_enabled = 0;
+        fprintf(stderr, "[capture] opt-in call capture disabled\n");
+        if (capture_active) {
+            capture_finish_session(0);
+        }
     }
 }
 
@@ -757,6 +894,7 @@ static void stdin_handler(btstack_data_source_t *ds, btstack_data_source_callbac
 static void on_signal(int sig) {
     (void)sig;
     pbap_close_file();
+    if (capture_active) capture_finish_session(0);
     if (sco_handle != HCI_CON_HANDLE_INVALID) sco_stop_audio();
     hci_power_control(HCI_POWER_OFF);
     _exit(0);
@@ -775,6 +913,7 @@ int main(void) {
     snprintf(db_dir, sizeof(db_dir), "%s/Library/Application Support/PhoneHeadset", home ? home : "/tmp");
     mkdir(db_dir, 0700);
     snprintf(db_path, sizeof(db_path), "%s/bt_keys.tlv", db_dir);
+    snprintf(capture_dir, sizeof(capture_dir), "%s/.capture_tmp", db_dir);
 
     snprintf(cache_dir, sizeof(cache_dir), "%s/Library/Caches/PhoneHeadset", home ? home : "/tmp");
     mkdir(cache_dir, 0700);

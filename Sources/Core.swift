@@ -405,12 +405,14 @@ final class BluetoothHeadsetManager {
     private(set) var remoteName: String?
     private(set) var pendingPairRequest: PairingRequest?
     private(set) var statusText: String = "Off"
+    var captureArmed: Bool = false
 
     var onChange: (() -> Void)?
     var onPBAPDone: ((String, String) -> Void)?
     var onPBAPError: ((String) -> Void)?
     var onPairRequest: ((PairingRequest) -> Void)?
     var onSecurityBlocked: ((String) -> Void)?
+    var onCaptureReady: ((String, String, String) -> Void)?
 
     private static var btHandle: UnsafeMutableRawPointer? = {
         dlopen("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth", RTLD_LAZY)
@@ -588,6 +590,12 @@ final class BluetoothHeadsetManager {
     func hangUp() { send("HANGUP") }
     func dial(_ number: String) { send("DIAL \(number)") }
     func sendDTMF(_ ch: String) { send("DTMF \(ch)") }
+    func setCaptureEnabled(_ enabled: Bool) {
+        captureArmed = enabled
+        if isRunning {
+            send(enabled ? "CAPTURE_ON" : "CAPTURE_OFF")
+        }
+    }
 
     func forgetPairedPhone() {
         if let addr = remoteAddr ?? UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !addr.isEmpty {
@@ -613,6 +621,9 @@ final class BluetoothHeadsetManager {
         case "ready":
             let addr = obj["addr"] ?? ""
             log("BT: controller ready [\(addr)]")
+            if captureArmed {
+                send("CAPTURE_ON")
+            }
             if let last = UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !last.isEmpty {
                 log("BT: locked to paired phone \(last) — reconnecting (non-discoverable)")
                 isDiscoverable = false
@@ -729,6 +740,13 @@ final class BluetoothHeadsetManager {
             isScoOpen = false
             scoCodec = ""
             if isConnected { statusText = "Connected · Mac mic & speaker ready" }
+        case "capture_ready":
+            let localPath = obj["local_path"] ?? ""
+            let remotePath = obj["remote_path"] ?? ""
+            let codec = obj["codec"] ?? "SCO"
+            if !localPath.isEmpty || !remotePath.isEmpty {
+                onCaptureReady?(localPath, remotePath, codec)
+            }
         case "pbap_start":
             isSyncingPBAP = true
             log("BT: syncing contacts & recents over PBAP…")
@@ -763,6 +781,11 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     let bt = BluetoothHeadsetManager()
+    let transcription = LocalTranscriptionManager.shared
+
+    // Snapshot of the active call's caller identity so post-call capture_ready always gets the right label
+    private var lastCapturedCallerName: String = "Unknown Caller"
+    private var lastCapturedCallerNumber: String? = nil
 
     // Bluetooth Headset Mode
     @Published var btEnabled: Bool = false {
@@ -862,6 +885,15 @@ final class AppState: ObservableObject {
         (isRinging || isInCall) && !callOverlayDismissed
     }
 
+    var isCallBeingTranscribed: Bool {
+        btScoActive && transcription.isReadyForCalls
+    }
+
+    func syncCaptureArming() {
+        bt.setCaptureEnabled(transcription.isReadyForCalls)
+        objectWillChange.send()
+    }
+
     private init() {
         let defs = UserDefaults.standard
         self.pairedPhoneName = defs.string(forKey: "lastBTPhoneName")
@@ -900,6 +932,25 @@ final class AppState: ObservableObject {
                 self?.showToast("Blocked unauthorized Bluetooth device (\(addr))")
             }
         }
+        bt.onCaptureReady = { [weak self] localPath, remotePath, codec in
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.transcription.transcribeCapturedCall(
+                    localPath: localPath,
+                    remotePath: remotePath,
+                    callerName: self.lastCapturedCallerName,
+                    callerNumber: self.lastCapturedCallerNumber,
+                    codec: codec
+                )
+            }
+        }
+        transcription.onToggleChanged = { [weak self] _ in
+            Task { @MainActor in self?.syncCaptureArming() }
+        }
+        transcription.onNotifyUser = { [weak self] msg in
+            Task { @MainActor in self?.showToast(msg) }
+        }
+        bt.captureArmed = transcription.isReadyForCalls
     }
 
     func start() {
@@ -933,6 +984,7 @@ final class AppState: ObservableObject {
     func shutdown() {
         tickTimer?.invalidate()
         stopRingtone()
+        transcription.shutdown()
         bt.stop()
     }
 
@@ -1251,9 +1303,19 @@ final class AppState: ObservableObject {
             log("Call state: IN CALL (\(callerLabel))")
             callStartedAt = Date()
             callElapsed = 0
+            lastCapturedCallerName = callerLabel
+            lastCapturedCallerNumber = callerSubLabel ?? bt.callerNumber
+            syncCaptureArming()
         } else if !isInCall {
             callStartedAt = nil
             callElapsed = 0
+        }
+
+        if isInCall && callerLabel != "Unknown Caller" {
+            lastCapturedCallerName = callerLabel
+            if let sub = callerSubLabel ?? bt.callerNumber, !sub.isEmpty {
+                lastCapturedCallerNumber = sub
+            }
         }
 
         if isRinging && !wasRinging {

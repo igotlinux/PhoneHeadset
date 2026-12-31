@@ -199,6 +199,8 @@ enum PhoneTab: String, CaseIterable {
 
 struct MenuPopoverView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var transcription: LocalTranscriptionManager
+    let onOpenTranscripts: () -> Void
     let onShowLog: () -> Void
     let onQuit: () -> Void
 
@@ -213,10 +215,12 @@ struct MenuPopoverView: View {
     @State private var clearCachePulse = false
     @State private var syncSpinAngle: Double = 0
 
-    init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
+    init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onOpenTranscripts: @escaping () -> Void = {}, onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
         self.state = state
+        self.transcription = state.transcription
         self._tab = State(initialValue: initialTab)
         self._dialText = State(initialValue: initialDial)
+        self.onOpenTranscripts = onOpenTranscripts
         self.onShowLog = onShowLog
         self.onQuit = onQuit
     }
@@ -452,10 +456,20 @@ struct MenuPopoverView: View {
         VStack(spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.isRinging ? "INCOMING CALL" : "IN CALL • \(formatDuration(state.callElapsed))")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .tracking(0.5)
-                        .foregroundColor(Theme.inkMuted)
+                    HStack(spacing: 6) {
+                        Text(state.isRinging ? "INCOMING CALL" : "IN CALL • \(formatDuration(state.callElapsed))")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.5)
+                            .foregroundColor(Theme.inkMuted)
+                        if state.isCallBeingTranscribed {
+                            HStack(spacing: 3) {
+                                Circle().fill(Theme.callRed).frame(width: 5, height: 5)
+                                Text("TRANSCRIBING")
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundColor(Theme.callRed)
+                            }
+                        }
+                    }
                     Text(state.callerLabel)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(Theme.ink)
@@ -1191,6 +1205,103 @@ struct MenuPopoverView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .onAppear { state.checkSiriShortcutStatus() }
 
+                Text("LOCAL TRANSCRIPTION (BETA)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Encrypted Call Transcripts")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                            Text(transcriptionSummaryLine)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(transcription.isReadyForCalls ? Theme.ink : Theme.inkMuted)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        MinimalToggle(isOn: $transcription.isEnabled)
+                    }
+
+                    if transcription.isTranscribing {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini)
+                            Text(transcription.transcribeStatus.isEmpty ? "Transcribing locally…" : transcription.transcribeStatus)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                                .lineLimit(1)
+                        }
+                    } else if transcription.downloadingModelId != nil {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: transcription.downloadProgress)
+                            Text("Downloading local model… \(transcription.downloadDetail)")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.inkMuted)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(action: onOpenTranscripts) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ink)
+                                HStack(spacing: 5) {
+                                    Image(systemName: transcription.vaultUnlocked ? "lock.open.fill" : "lock.shield.fill")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(transcription.sealedCount > 0 ? "Vault (\(transcription.sealedCount))" : "Open Vault")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(.white)
+                                .allowsHitTesting(false)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle())
+
+                        Button(action: {
+                            if transcription.activeModelURL == nil {
+                                onOpenTranscripts()
+                            } else if transcription.isRecordingMicTest {
+                                transcription.stopMicTestEarly()
+                            } else {
+                                onOpenTranscripts()
+                                transcription.startMicTest(durationSeconds: 6)
+                            }
+                        }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.white)
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
+                                HStack(spacing: 5) {
+                                    Image(systemName: transcription.activeModelURL == nil ? "arrow.down.circle" : (transcription.isRecordingMicTest ? "stop.fill" : "mic.fill"))
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(transcription.activeModelURL == nil ? "Get Model" : (transcription.isRecordingMicTest ? "Stop (\(transcription.micTestSecondsLeft)s)" : "Test Mic"))
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(transcription.isRecordingMicTest ? Theme.callRed : Theme.ink)
+                                .allowsHitTesting(false)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle(enabled: !transcription.isTranscribing))
+                        .disabled(transcription.isTranscribing)
+                    }
+
+                    Text("Runs 100% locally on Apple Metal (whisper.cpp · MR/HI/EN). Sealed with Curve25519 + AES-256-GCM. Inform the other party where required by law.")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.inkSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onAppear { transcription.refreshState() }
+
                 Text("APP & TOOLS")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
@@ -1295,6 +1406,23 @@ struct MenuPopoverView: View {
             }
         }
     }
+
+    private var transcriptionSummaryLine: String {
+        if !transcription.isEnabled {
+            return "Off by default — opt in to transcribe calls locally"
+        }
+        if !transcription.helperAvailable {
+            return "whisper.cpp helper missing in app bundle"
+        }
+        if transcription.activeModelURL == nil {
+            return "Download a local Whisper model in Open Vault"
+        }
+        if !transcription.vaultConfigured {
+            return "Set a Vault Passphrase in Open Vault to save calls"
+        }
+        let spec = WhisperLanguageCatalog.model(for: transcription.selectedModelId)
+        return "Ready · \(spec.name) · \(transcription.languageMode.rawValue.uppercased())"
+    }
 }
 
 // MARK: - Floating Top-Right Call HUD (Minimal B&W Card + Hover Dismiss to Panel)
@@ -1321,9 +1449,19 @@ struct FloatingCallBannerView: View {
                 .onAppear { pulse = true }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.isRinging ? "Incoming Call · \(state.displayPhoneName)" : "In Call · \(formatDuration(state.callElapsed))")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.inkMuted)
+                    HStack(spacing: 6) {
+                        Text(state.isRinging ? "Incoming Call · \(state.displayPhoneName)" : "In Call · \(formatDuration(state.callElapsed))")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Theme.inkMuted)
+                        if state.isCallBeingTranscribed {
+                            HStack(spacing: 3) {
+                                Circle().fill(Theme.callRed).frame(width: 5, height: 5)
+                                Text("LOCAL REC")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundColor(Theme.callRed)
+                            }
+                        }
+                    }
                     Text(state.callerLabel)
                         .font(.system(size: 15, weight: .medium))
                         .tracking(-0.3)

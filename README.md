@@ -4,13 +4,12 @@ An open-source macOS menu-bar app for Apple Silicon Macs that lets you use your 
 
 **[Website](https://igotlinux.github.io/PhoneHeadset/)** · **[Releases & Checksums](https://github.com/igotlinux/PhoneHeadset/releases/latest)** · **[Security Policy](SECURITY.md)** · **[Report a Device Result](https://github.com/igotlinux/PhoneHeadset/issues/new?template=compatibility-report.md)**
 
-> [!WARNING]
-> **Before you install — read these requirements & trade-offs:**
-> - **Pauses macOS Bluetooth while connected:** Phone Headset uses standard HFP and PBAP protocols through its own userspace Bluetooth stack (BTstack over Skywalk `os_channel`). While Headset Mode is ON, macOS system Bluetooth is paused and other Bluetooth devices (AirPods, Bluetooth mice, Bluetooth keyboards) disconnect until you disconnect or quit, when macOS Bluetooth is restored. Use built-in Mac audio or wired headphones/mics during calls.
-> - **Apple Silicon Macs:** Built for Apple Silicon Macs (M-series) using Broadcom PCIe Skywalk channels (`AppleConvergedIPCRTIInterface`). Intel Macs lack this interface, so Headset Mode fails at startup with a Skywalk channel lookup error and cannot connect. Compiled for macOS 13.0+ and verified on macOS 26.3 (earlier macOS versions are not yet tested).
-> - **Ad-hoc signed, not notarized:** Release builds are ad-hoc signed rather than Apple-notarized. Verify the published SHA-256 checksum on the DMG and use **right-click -> Open** on first launch.
-> - **Undocumented macOS internals:** Relies on macOS Skywalk `os_channel` interfaces and may break after macOS updates.
-> - **Not for emergency calls:** Always dial emergency services directly on your phone.
+> [!NOTE]
+> **Requirements & quick heads-up:**
+> - **Apple Silicon Macs (M1–M4):** Targets macOS 13+ (tested on macOS 26.3); Intel Macs aren't supported.
+> - **Bluetooth pauses while connected:** Headset Mode uses its own Bluetooth stack (BTstack over Skywalk), so other Bluetooth devices (AirPods, Bluetooth mouse/keyboard) pause while you're connected and reconnect automatically when you disconnect or quit. Use your Mac's built-in mic/speakers or wired headphones during calls.
+> - **First launch:** Builds are open-source and ad-hoc signed (not Apple-notarized), so use **right-click → Open** once on first launch.
+> - **Good to know:** Relies on macOS Skywalk Bluetooth channels (may need an update after major macOS upgrades) and isn't meant for emergency calls.
 
 <p align="center">
   <img src="web/public/screenshots/contacts.png" width="260" alt="Phone Headset Contacts tab" />
@@ -25,12 +24,11 @@ An open-source macOS menu-bar app for Apple Silicon Macs that lets you use your 
 ## Install
 
 ### Option 1 (Recommended): Manual DMG + SHA-256 Verification
-1. Download **`PhoneHeadset-2.0.2-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
-2. Verify the SHA-256 checksum in Terminal:
+1. Download **`PhoneHeadset-2.0.3-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
+2. Verify the SHA-256 checksum in Terminal against `checksums.txt` on the release page:
    ```bash
-   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.2-macOS.dmg
+   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.3-macOS.dmg
    ```
-   Expected (`v2.0.2`): `a4347d76210295fa3cf799a005047028653c5dbf166c4551bb98a2ad666cb0f9`
 3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open**.
 
 ### Option 2 (Optional): Installer Script

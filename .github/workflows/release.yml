@@ -57,11 +57,10 @@ jobs:
 
             Open-source Apple Silicon macOS menu-bar app that routes Android cellular calls to your Mac's microphone and speakers over Bluetooth HFP, syncs contacts and call history via PBAP, and supports an optional Siri Shortcut.
 
-            ### Before You Install
-            - **Pauses macOS Bluetooth while connected:** Headset Mode uses a userspace Bluetooth stack (BTstack over Skywalk), pausing macOS system Bluetooth while ON and restoring it on disconnect or quit. Other Bluetooth devices (AirPods, wireless mouse/keyboard) disconnect meanwhile; use built-in Mac audio or wired headphones.
-            - **Apple Silicon Macs:** Built for Apple Silicon Macs; relies on undocumented macOS Skywalk internals and may break after macOS updates.
-            - **Ad-hoc signed, not notarized:** Verify the SHA-256 checksum in `checksums.txt`, then use **right-click → Open** on first launch.
-            - **Not for emergency calls.**
+            ### Quick Notes
+            - **Apple Silicon Macs (M1–M4):** Native `arm64` build targeting macOS 13+.
+            - **Bluetooth pause:** While Headset Mode is ON, macOS system Bluetooth pauses for other devices (AirPods, Bluetooth mouse) and turns back on automatically when you disconnect or quit.
+            - **First launch:** Ad-hoc signed (not notarized) — verify `checksums.txt`, then use **right-click → Open** once.
 
             ### Recommended Install (DMG + SHA-256)
             Download **PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.dmg** and `checksums.txt` below, verify with `shasum -a 256`, drag **PhoneHeadset.app** into **Applications**, and right-click → **Open** on first launch.

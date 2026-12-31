@@ -2,41 +2,40 @@ import React from 'react';
 import { Play } from 'lucide-react';
 
 /**
- * Placeholder component for a real-call demo video or GIF.
- * When a recorded file (e.g. ./demo-call.mp4) is supplied, pass src="./demo-call.mp4" to render
- * a lazy-loaded native video player automatically.
+ * Renders the app walkthrough video when `src` is provided (lazy-loaded with poster),
+ * or falls back cleanly to a minimal placeholder.
  */
-export default function DemoCallPlaceholder({ src = null, poster = null }) {
+export default function DemoCallPlaceholder({
+  src = null,
+  poster = null,
+  caption = 'Interface walkthrough captured from Phone Headset on macOS. An unedited live microphone call recording will be added once captured.',
+}) {
   if (src) {
     return (
-      <div className="demo-media-frame">
+      <figure className="demo-media-frame">
         <video
           src={src}
           poster={poster || undefined}
           controls
           playsInline
           preload="none"
-          aria-label="Recorded demonstration of answering an Android phone call using a MacBook microphone and speakers"
+          aria-label="Phone Headset macOS interface walkthrough showing Bluetooth pairing, PBAP contacts, incoming call HUD, active call HUD, and keypad"
         />
-      </div>
+        {caption && <figcaption className="demo-caption">{caption}</figcaption>}
+      </figure>
     );
   }
 
   return (
-    <div className="demo-placeholder" role="region" aria-label="Real call demo video placeholder">
+    <div className="demo-placeholder" role="region" aria-label="Demo video placeholder">
       <div className="demo-placeholder-icon" aria-hidden="true">
         <Play size={20} />
       </div>
       <div className="demo-placeholder-badge">Recording pending</div>
-      <h3>Real call demo video / GIF</h3>
+      <h3>App demo video</h3>
       <p>
-        Placeholder awaiting an unedited side-by-side recording from the maintainer showing an incoming Android call answered on a MacBook, voice captured through the Mac microphone, and hangup.
+        Walkthrough showing incoming Android call controls, Bluetooth PBAP contact sync, and Mac microphone routing.
       </p>
-      <div className="demo-checklist">
-        <span>1. Incoming call alert on Mac</span>
-        <span>2. Answer &amp; speak into Mac mic</span>
-        <span>3. Remote party hears voice &amp; End call</span>
-      </div>
     </div>
   );
 }

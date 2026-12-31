@@ -39,8 +39,8 @@ APP="build/PhoneHeadset.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-SOURCES=(Sources/Core.swift Sources/UI.swift Sources/main.swift)
-FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework AVFoundation)
+SOURCES=(Sources/Core.swift Sources/Transcription.swift Sources/TranscriptsWindow.swift Sources/UI.swift Sources/main.swift)
+FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework AVFoundation -framework UniformTypeIdentifiers)
 
 if [[ "$UNIVERSAL" == "true" ]]; then
   echo "Compiling Universal Binary (arm64 + x86_64)..."
@@ -79,6 +79,19 @@ cmake -S Sources/BTHelper -B build/bt-helper "${BT_CMAKE_ARGS[@]}" >/dev/null
 cmake --build build/bt-helper -j >/dev/null
 cp build/bt-helper/phoneheadset-bt "$APP/Contents/MacOS/phoneheadset-bt"
 chmod +x "$APP/Contents/MacOS/phoneheadset-bt"
+
+# Build local whisper.cpp Metal transcription helper (phoneheadset-whisper, MIT license)
+if [[ ! -d "third_party/whisper.cpp" ]]; then
+  echo "Fetching whisper.cpp v1.9.6 (MIT license)..."
+  mkdir -p third_party
+  git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git third_party/whisper.cpp >/dev/null
+fi
+
+echo "Building local Whisper Metal helper (phoneheadset-whisper)..."
+cmake -S Sources/WhisperHelper -B build/whisper-helper "${BT_CMAKE_ARGS[@]}" >/dev/null
+cmake --build build/whisper-helper -j >/dev/null
+cp build/whisper-helper/phoneheadset-whisper "$APP/Contents/MacOS/phoneheadset-whisper"
+chmod +x "$APP/Contents/MacOS/phoneheadset-whisper"
 
 codesign --force --deep --sign - "$APP"
 

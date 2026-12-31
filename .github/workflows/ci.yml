@@ -46,9 +46,10 @@ jobs:
       - name: Install cmake
         run: brew install cmake
 
-      - name: Compile Swift app & BTstack helper
+      - name: Compile Swift app, BTstack & Whisper helpers
         run: |
           chmod +x build.sh
           ./build.sh
           lipo -info build/PhoneHeadset.app/Contents/MacOS/PhoneHeadset
           lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-bt
+          lipo -info build/PhoneHeadset.app/Contents/MacOS/phoneheadset-whisper

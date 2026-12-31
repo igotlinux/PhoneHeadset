@@ -36,3 +36,11 @@ modification to personal, non-commercial benefit:
 Commercial licensing options for BTstack are available from BlueKitchen GmbH
 (contact@bluekitchen-gmbh.com). See https://github.com/bluekitchen/btstack/blob/master/LICENSE
 for the full verbatim BTstack license text.
+
+-------------------------------------------------------------------------------
+THIRD-PARTY DEPENDENCY NOTICE — WHISPER.CPP (MIT LICENSE)
+-------------------------------------------------------------------------------
+
+Optional local call transcription links ggml-org/whisper.cpp (v1.9.6), which is
+licensed under the MIT License (Copyright (c) The ggml authors). See
+https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE for details.

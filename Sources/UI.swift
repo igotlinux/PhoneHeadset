@@ -229,6 +229,10 @@ struct MenuPopoverView: View {
                 pairingApprovalCard(pairReq)
             }
 
+            if state.btAwayPaused && !state.btEnabled {
+                awayPausedBanner
+            }
+
             // Only show the in-panel call card if the user dismissed the floating overlay with X
             if state.shouldShowInPanelCallCard {
                 activeCallCard
@@ -318,6 +322,7 @@ struct MenuPopoverView: View {
         if state.pendingPairRequest != nil { return "lock.shield.fill" }
         if state.btScoActive { return "waveform" }
         if state.btConnected { return "checkmark.circle.fill" }
+        if state.btAwayPaused { return "arrow.clockwise" }
         if state.btEnabled { return "antenna.radiowaves.left.and.right" }
         return "power"
     }
@@ -356,7 +361,8 @@ struct MenuPopoverView: View {
                         Text(state.pendingPairRequest != nil ? "Verify" :
                              state.btScoActive ? "In Call" :
                              state.btConnected ? "Connected" :
-                             state.btEnabled ? "Pairing…" : "Connect")
+                             state.btAwayPaused ? "Reconnect" :
+                             state.btEnabled ? (state.btDiscoverable ? "Pairing…" : "Connecting…") : "Connect")
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundColor(state.btEnabled ? .white : Theme.ink)
@@ -368,8 +374,48 @@ struct MenuPopoverView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(TactileButtonStyle())
-            .help(state.btEnabled ? "Turn off Bluetooth Headset" : "Turn on Bluetooth Headset")
+            .help(state.btEnabled ? "Turn off Bluetooth Headset" : (state.btAwayPaused ? "Reconnect to paired phone" : "Turn on Bluetooth Headset"))
         }
+    }
+
+    // MARK: Phone Away Banner (Auto-Restored macOS Bluetooth)
+
+    private var awayPausedBanner: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Phone is away. Bluetooth is back on.")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 6)
+            Button(action: { state.reconnectAfterAway() }) {
+                ZStack {
+                    Capsule().fill(Theme.ink)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text("Reconnect")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 11)
+                    .allowsHitTesting(false)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(height: 26)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(TactileButtonStyle())
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Theme.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.borderStrong, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: Mutual 6-Digit Pairing Approval Card (Security)
@@ -955,13 +1001,54 @@ struct MenuPopoverView: View {
                             Text("Bluetooth Headset Mode")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(Theme.ink)
-                            Text(state.btEnabled ? state.btStatus : "Off — click to use Mac mic, speaker & contacts")
+                            Text((state.btEnabled || state.btAwayPaused) ? state.btStatus : "Off — click to use Mac mic, speaker & contacts")
                                 .font(.system(size: 10.5))
-                                .foregroundColor(state.btConnected ? Theme.ink : Theme.inkMuted)
+                                .foregroundColor((state.btConnected || state.btAwayPaused) ? Theme.ink : Theme.inkMuted)
                                 .lineLimit(2)
                         }
                         Spacer()
                         MinimalToggle(isOn: $state.btEnabled)
+                    }
+
+                    if state.btAwayPaused && !state.btEnabled {
+                        Button(action: { state.reconnectAfterAway() }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ink)
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text("Reconnect")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(.white)
+                                .allowsHitTesting(false)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle())
+                    }
+
+                    Divider().opacity(0.45)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Restore BT When Away")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                            Text("Reconnects every 2s→5s→15s→30s until timeout")
+                                .font(.system(size: 9.5))
+                                .foregroundColor(Theme.inkSubtle)
+                        }
+                        Spacer(minLength: 6)
+                        Picker("", selection: $state.awayTimeout) {
+                            ForEach(AwayTimeoutOption.allCases) { opt in
+                                Text(opt.label).tag(opt)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 96)
+                        .controlSize(.small)
                     }
 
                     if let addr = state.pairedPhoneAddr, !addr.isEmpty {

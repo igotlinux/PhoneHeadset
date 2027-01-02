@@ -58,7 +58,7 @@ function formatMB(bytes) {
 export default function App() {
   const [route, setRoute] = useState(parseRoute);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [installTab, setInstallTab] = useState('dmg');
+  const [installTab, setInstallTab] = useState('brew');
   const [showFullNotices, setShowFullNotices] = useState(false);
   const [showChecksum, setShowChecksum] = useState(false);
   const [trustTab, setTrustTab] = useState('security');
@@ -85,6 +85,7 @@ export default function App() {
     checksumsUrl: `${REPO_URL}/releases/latest`,
   };
 
+  const brewCmd = 'brew install --cask igotlinux/tap/phoneheadset';
   const curlCmd = `curl -fsSL ${INSTALL_SCRIPT_URL} | bash`;
   const verifyCmd = latest.dmgName ? `shasum -a 256 ~/Downloads/${latest.dmgName}` : 'shasum -a 256 PhoneHeadset.dmg';
   const buildCmd = `git clone ${REPO_URL}.git && cd PhoneHeadset && ./build.sh --install`;
@@ -442,6 +443,15 @@ export default function App() {
                     <button
                       type="button"
                       role="tab"
+                      aria-selected={installTab === 'brew'}
+                      className={`seg-tab ${installTab === 'brew' ? 'is-active' : ''}`}
+                      onClick={() => setInstallTab('brew')}
+                    >
+                      Homebrew
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
                       aria-selected={installTab === 'dmg'}
                       className={`seg-tab ${installTab === 'dmg' ? 'is-active' : ''}`}
                       onClick={() => setInstallTab('dmg')}
@@ -500,6 +510,27 @@ export default function App() {
                     </dl>
                   )}
                 </div>
+
+                {installTab === 'brew' && (
+                  <div className="install-panel" role="tabpanel">
+                    <h3>Recommended: Homebrew Cask</h3>
+                    <p className="panel-body">
+                      Installs <code>PhoneHeadset.app</code> ({latest.tag}) into <code>/Applications</code> with SHA-256 verification and easy upgrades via <code>brew upgrade --cask igotlinux/tap/phoneheadset</code>.{' '}
+                      <a
+                        className="inline-link"
+                        href="https://github.com/igotlinux/homebrew-tap/blob/main/Casks/phoneheadset.rb"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Inspect cask formula
+                      </a>
+                    </p>
+                    <div className="code-bar">
+                      <code>{brewCmd}</code>
+                      <CopyButton text={brewCmd} ariaLabel="Copy Homebrew install command" />
+                    </div>
+                  </div>
+                )}
 
                 {installTab === 'dmg' && (
                   <div className="install-panel" role="tabpanel">
@@ -630,7 +661,7 @@ export default function App() {
                   <DemoCallPlaceholder
                     src="./demo-walkthrough.mp4"
                     poster="./demo-poster.webp"
-                    caption="Interface walkthrough built from real Phone Headset macOS screenshots (16s). An unedited live microphone call recording will be added once captured."
+                    caption="Product interface demo (v2.0.4, 11s): incoming Android call answered on the real macOS top-right HUD with two-way Bluetooth HFP routing. An unedited live-camera microphone call recording will be added once captured."
                   />
                 </div>
 
@@ -639,14 +670,14 @@ export default function App() {
                     <picture>
                       <source
                         type="image/webp"
-                        srcSet="./screenshots/contacts-400.webp 400w, ./screenshots/contacts.webp 720w"
+                        srcSet="./screenshots/contacts-400.webp 400w, ./screenshots/contacts.webp 768w"
                         sizes="(max-width: 767px) 92vw, 31vw"
                       />
                       <img
                         src="./screenshots/contacts.png"
                         alt="Phone Headset Contacts tab showing a searchable list of Bluetooth-synced contacts with one-click call buttons"
-                        width="720"
-                        height="976"
+                        width="768"
+                        height="1080"
                         loading="lazy"
                         decoding="async"
                       />
@@ -657,14 +688,14 @@ export default function App() {
                     <picture>
                       <source
                         type="image/webp"
-                        srcSet="./screenshots/keypad-400.webp 400w, ./screenshots/keypad.webp 720w"
+                        srcSet="./screenshots/keypad-400.webp 400w, ./screenshots/keypad.webp 768w"
                         sizes="(max-width: 767px) 92vw, 31vw"
                       />
                       <img
                         src="./screenshots/keypad.png"
                         alt="Phone Headset Keypad tab showing number entry with clipboard paste button, contact match, and 0 through 9 dial tiles"
-                        width="720"
-                        height="976"
+                        width="768"
+                        height="1080"
                         loading="lazy"
                         decoding="async"
                       />
@@ -675,14 +706,14 @@ export default function App() {
                     <picture>
                       <source
                         type="image/webp"
-                        srcSet="./screenshots/bluetooth-400.webp 400w, ./screenshots/bluetooth.webp 720w"
+                        srcSet="./screenshots/bluetooth-400.webp 400w, ./screenshots/bluetooth.webp 768w"
                         sizes="(max-width: 767px) 92vw, 31vw"
                       />
                       <img
                         src="./screenshots/bluetooth.png"
                         alt="Phone Headset Settings tab showing Bluetooth Headset toggle, paired phone status, Pair New, Sync Contacts, ringtone picker, and Siri setup"
-                        width="720"
-                        height="976"
+                        width="768"
+                        height="1080"
                         loading="lazy"
                         decoding="async"
                       />
@@ -702,8 +733,8 @@ export default function App() {
                       <img
                         src="./screenshots/incoming-call.png"
                         alt="Floating macOS incoming call banner displaying caller name, phone number, Decline button, and Answer button"
-                        width="726"
-                        height="170"
+                        width="766"
+                        height="178"
                         loading="lazy"
                         decoding="async"
                       />
@@ -720,8 +751,8 @@ export default function App() {
                       <img
                         src="./screenshots/active-call.png"
                         alt="Floating macOS active call banner showing call duration timer, Mac mic and speaker active indicator, and End button"
-                        width="726"
-                        height="170"
+                        width="766"
+                        height="178"
                         loading="lazy"
                         decoding="async"
                       />

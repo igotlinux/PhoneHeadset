@@ -30,14 +30,29 @@ A free, open-source macOS menu-bar app for Apple Silicon Macs that turns your Ma
 <br />
 
 <p align="center">
-  <img src="web/public/screenshots/contacts.png" width="250" alt="Phone Headset macOS menu-bar Contacts tab synced from Android over Bluetooth PBAP" />
-  <img src="web/public/screenshots/keypad.png" width="250" alt="Phone Headset macOS Keypad tab with phone number paste and DTMF dialpad" />
-  <img src="web/public/screenshots/bluetooth.png" width="250" alt="Phone Headset macOS Settings tab for Bluetooth Headset Mode, contacts sync, and Siri setup" />
+  <img src="media/hero.gif" width="840" alt="Phone Headset v2.0.4 demo: incoming Android call rings on macOS floating HUD, answered with two-way Mac mic and speaker audio over Bluetooth HFP, then ended cleanly" />
+</p>
+<p align="center">
+  <sub><em>Interface demo (v2.0.4): answering an Android call on macOS with two-way Bluetooth HFP audio routing. <a href="media/hero.mp4">Download MP4</a> · <a href="https://igotlinux.github.io/PhoneHeadset/#screenshots">More demos</a></em></sub>
+</p>
+
+<details>
+<summary><strong>More demos &amp; v2.0.4 screenshots</strong> (Contacts &amp; Keypad dialing, Settings &amp; automatic Bluetooth restore)</summary>
+<br />
+<p align="center">
+  <img src="media/dialer.gif" width="420" alt="Phone Headset dialer demo: searching PBAP contacts, pasting a phone number in Keypad, and placing an Android call from Mac" />
+  <img src="media/settings.gif" width="420" alt="Phone Headset v2.0.4 Settings demo: syncing Android contacts via PBAP and automatically restoring macOS Bluetooth" />
+</p>
+<p align="center">
+  <img src="web/public/screenshots/contacts.png" width="250" alt="Phone Headset v2.0.4 macOS menu-bar Contacts tab synced from Android over Bluetooth PBAP" />
+  <img src="web/public/screenshots/keypad.png" width="250" alt="Phone Headset v2.0.4 macOS Keypad tab with phone number paste and DTMF dialpad" />
+  <img src="web/public/screenshots/bluetooth.png" width="250" alt="Phone Headset v2.0.4 macOS Settings tab showing Bluetooth Headset Mode, Restore BT When Away timeout, and contacts sync" />
 </p>
 <p align="center">
   <img src="web/public/screenshots/incoming-call.png" width="380" alt="Floating macOS incoming Android call banner with Answer and Decline controls" />
   <img src="web/public/screenshots/active-call.png" width="380" alt="Floating macOS active Android call banner showing live call timer and Mac mic audio" />
 </p>
+</details>
 
 </div>
 
@@ -71,21 +86,29 @@ Most open-source Android-to-Mac continuity and Phone Link utilities connect over
 
 ## Install
 
-### Option 1 (Recommended): Manual DMG + SHA-256 Verification
+### Option 1 (Recommended): Homebrew Cask
+```bash
+brew install --cask igotlinux/tap/phoneheadset
+```
+- **Upgrade later:** `brew upgrade --cask igotlinux/tap/phoneheadset`
+- **Inspect the Cask:** [`igotlinux/homebrew-tap/Casks/phoneheadset.rb`](https://github.com/igotlinux/homebrew-tap/blob/main/Casks/phoneheadset.rb) (verifies the release DMG SHA-256 automatically and auto-updates on every tagged release).
+- **First launch:** Because builds are ad-hoc signed rather than Apple-notarized, allow the app once in **System Settings -> Privacy & Security -> Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/PhoneHeadset.app`).
+
+### Option 2: Manual DMG + SHA-256 Verification
 1. Download **`PhoneHeadset-2.0.4-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
 2. Verify the SHA-256 checksum in Terminal against `checksums.txt` on the release page:
    ```bash
    shasum -a 256 ~/Downloads/PhoneHeadset-2.0.4-macOS.dmg
    ```
-3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open**.
+3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open** (or use **System Settings -> Privacy & Security -> Open Anyway**).
 
-### Option 2 (Optional): Installer Script
+### Option 3 (Optional): Installer Script
 Inspect the full script first at [`web/public/install.sh`](web/public/install.sh). It resolves the latest GitHub release tag, verifies the SHA-256 checksum, installs `PhoneHeadset.app` into `/Applications`, clears the quarantine xattr, launches the app, and asks interactively whether to add the optional Siri Shortcut:
 ```bash
 curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
 ```
 
-### Option 3: Build From Source
+### Option 4: Build From Source
 Requires Xcode Command Line Tools (`xcode-select --install`) and `cmake`:
 ```bash
 git clone https://github.com/igotlinux/PhoneHeadset.git
@@ -160,6 +183,12 @@ Intel Macs are not supported because they lack the Apple Silicon Skywalk Bluetoo
 
 ## Uninstall
 
+If installed via Homebrew, disconnect Headset Mode and quit Phone Headset first, then run:
+```bash
+brew uninstall --cask --zap phoneheadset
+```
+
+Or uninstall manually:
 1. Disconnect Headset Mode and quit Phone Headset (**Settings -> Quit App**), then confirm macOS Bluetooth is restored.
 2. Delete `/Applications/PhoneHeadset.app`.
 3. Forget `PhoneHeadset` in your Android phone’s Bluetooth settings.

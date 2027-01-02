@@ -67,3 +67,67 @@ jobs:
             build/PhoneHeadset-${{ steps.ver.outputs.version }}-macOS.zip
             build/checksums.txt
             Assets/Call-on-Phone.shortcut
+
+      - name: Update Homebrew Cask Tap (igotlinux/homebrew-tap)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAP_REPO: igotlinux/homebrew-tap
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${HOMEBREW_TAP_DEPLOY_KEY:-}" && -z "${HOMEBREW_TAP_TOKEN:-}" ]]; then
+            echo "::warning::Skipping Homebrew tap update: neither HOMEBREW_TAP_DEPLOY_KEY nor HOMEBREW_TAP_TOKEN is configured."
+            exit 0
+          fi
+
+          DMG_PATH="build/PhoneHeadset-${VERSION}-macOS.dmg"
+          DMG_SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+          export DMG_SHA256
+
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+
+          if [[ -n "${HOMEBREW_TAP_DEPLOY_KEY:-}" ]]; then
+            mkdir -p "$WORK_DIR/ssh"
+            chmod 700 "$WORK_DIR/ssh"
+            printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > "$WORK_DIR/ssh/id_ed25519"
+            chmod 600 "$WORK_DIR/ssh/id_ed25519"
+            ssh-keyscan -t ed25519 github.com > "$WORK_DIR/ssh/known_hosts" 2>/dev/null
+            export GIT_SSH_COMMAND="ssh -i $WORK_DIR/ssh/id_ed25519 -o UserKnownHostsFile=$WORK_DIR/ssh/known_hosts -o IdentitiesOnly=yes"
+            CLONE_URL="git@github.com:${TAP_REPO}.git"
+          else
+            CLONE_URL="https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git"
+          fi
+
+          git clone --depth 1 "$CLONE_URL" "$WORK_DIR/tap"
+          cd "$WORK_DIR/tap"
+
+          ruby -e '
+            path = "Casks/phoneheadset.rb"
+            version = ENV.fetch("VERSION")
+            sha256 = ENV.fetch("DMG_SHA256")
+            content = File.read(path)
+            updated = content
+              .sub(/^  version ".*"$/, %(  version "#{version}"))
+              .sub(/^  sha256 ".*"$/, %(  sha256 "#{sha256}"))
+            unless updated.include?(%(version "#{version}")) && updated.include?(%(sha256 "#{sha256}"))
+              abort("Failed to update version/sha256 in #{path}")
+            end
+            File.write(path, updated)
+          '
+
+          ruby -c Casks/phoneheadset.rb
+
+          if git diff --quiet Casks/phoneheadset.rb; then
+            echo "Homebrew tap is already up to date at v${VERSION} (${DMG_SHA256})."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/phoneheadset.rb
+          git commit -m "chore(phoneheadset): bump to v${VERSION}"
+          git push origin main
+          echo "Updated ${TAP_REPO} Casks/phoneheadset.rb to v${VERSION} (${DMG_SHA256})."

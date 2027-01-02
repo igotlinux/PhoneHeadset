@@ -8,8 +8,13 @@ import { Play } from 'lucide-react';
 export default function DemoCallPlaceholder({
   src = null,
   poster = null,
-  caption = 'Interface walkthrough captured from Phone Headset on macOS. An unedited live microphone call recording will be added once captured.',
+  caption = 'Interface demo showing Phone Headset v2.0.4 on macOS. An unedited live-camera call recording will be added once captured.',
 }) {
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   if (src) {
     return (
       <figure className="demo-media-frame">
@@ -17,9 +22,12 @@ export default function DemoCallPlaceholder({
           src={src}
           poster={poster || undefined}
           controls
+          autoPlay={!prefersReducedMotion}
+          muted
+          loop
           playsInline
-          preload="none"
-          aria-label="Phone Headset macOS interface walkthrough showing Bluetooth pairing, PBAP contacts, incoming call HUD, active call HUD, and keypad"
+          preload="metadata"
+          aria-label="Phone Headset v2.0.4 product demo showing an incoming Android call answered on macOS with two-way Mac mic and speaker audio over Bluetooth HFP"
         />
         {caption && <figcaption className="demo-caption">{caption}</figcaption>}
       </figure>

@@ -95,10 +95,10 @@ brew install --cask igotlinux/tap/phoneheadset
 - **First launch:** Because builds are ad-hoc signed rather than Apple-notarized, allow the app once in **System Settings -> Privacy & Security -> Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/PhoneHeadset.app`).
 
 ### Option 2: Manual DMG + SHA-256 Verification
-1. Download **`PhoneHeadset-2.0.4-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
+1. Download **`PhoneHeadset-2.1.0-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
 2. Verify the SHA-256 checksum in Terminal against `checksums.txt` on the release page:
    ```bash
-   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.4-macOS.dmg
+   shasum -a 256 ~/Downloads/PhoneHeadset-2.1.0-macOS.dmg
    ```
 3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open** (or use **System Settings -> Privacy & Security -> Open Anyway**).
 

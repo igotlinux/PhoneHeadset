@@ -153,7 +153,7 @@ final class UpdateChecker {
         if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !v.isEmpty {
             return v
         }
-        return "2.0.4"
+        return "2.1.0"
     }
 
     var autoCheckEnabled: Bool {

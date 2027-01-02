@@ -153,6 +153,10 @@ export const UNINSTALL_STEPS = [
 
 export const FAQ_ITEMS = [
   {
+    q: 'Do I need to install an Android app, enable ADB, or be on the same Wi-Fi?',
+    a: 'No. Phone Headset speaks standard Bluetooth Hands-Free Profile (HFP) and PBAP directly to your Android phone, so no Android companion app, USB/wireless ADB debugging, Wi-Fi connection, or cloud account is required.',
+  },
+  {
     q: 'Does it work on Intel Macs?',
     a: 'No — Phone Headset depends on Apple Silicon Broadcom PCIe Skywalk channels (AppleConvergedIPCRTIInterface). On Intel Macs, Skywalk channel lookup fails at startup and Headset Mode cannot connect.',
   },
@@ -162,7 +166,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Will it break my other Bluetooth devices?',
-    a: 'It pauses macOS system Bluetooth while Headset Mode is ON, so AirPods, Bluetooth mice, and Bluetooth keyboards disconnect during that session. Turning Headset Mode OFF or quitting the app restores macOS Bluetooth so your devices can reconnect. If the app ever exits unexpectedly, toggle Bluetooth back on in macOS System Settings -> Bluetooth.',
+    a: 'It pauses macOS system Bluetooth while Headset Mode is ON, so AirPods, Bluetooth mice, and Bluetooth keyboards disconnect during that session. Turning Headset Mode OFF, quitting the app, or walking away past the configurable away timeout (default 5 min) restores macOS Bluetooth automatically. If the app ever exits unexpectedly, relaunching Phone Headset restores Bluetooth automatically (or you can toggle Bluetooth back on in macOS System Settings -> Bluetooth).',
   },
   {
     q: 'Is Phone Headset notarized by Apple?',
@@ -213,8 +217,8 @@ export const TROUBLESHOOTING_SECTIONS = [
     id: 'bt-restore',
     title: 'macOS Bluetooth did not turn back on',
     steps: [
-      'Normally macOS Bluetooth is restored when you toggle Headset Mode OFF or quit Phone Headset.',
-      'If the app crashed or was force-killed, turn Bluetooth back ON in macOS System Settings -> Bluetooth (or Control Center).',
+      'Normally macOS Bluetooth is restored automatically when you toggle Headset Mode OFF, quit Phone Headset, or step away longer than the configured away timeout (default 5 min).',
+      'If the app crashed or was force-killed, phoneheadset-bt exits automatically when stdin closes and relaunching Phone Headset restores your saved Bluetooth state first — or toggle Bluetooth back ON in macOS System Settings -> Bluetooth.',
       'Confirm no leftover phoneheadset-bt helper process is running (Activity Monitor -> search phoneheadset-bt, or run pkill phoneheadset-bt in Terminal).',
     ],
   },

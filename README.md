@@ -95,10 +95,10 @@ brew install --cask igotlinux/tap/phoneheadset
 - **First launch:** Because builds are ad-hoc signed rather than Apple-notarized, allow the app once in **System Settings -> Privacy & Security -> Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/PhoneHeadset.app`).
 
 ### Option 2: Manual DMG + SHA-256 Verification
-1. Download **`PhoneHeadset-2.0.4-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
+1. Download **`PhoneHeadset-2.1.0-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
 2. Verify the SHA-256 checksum in Terminal against `checksums.txt` on the release page:
    ```bash
-   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.4-macOS.dmg
+   shasum -a 256 ~/Downloads/PhoneHeadset-2.1.0-macOS.dmg
    ```
 3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open** (or use **System Settings -> Privacy & Security -> Open Anyway**).
 
@@ -177,7 +177,7 @@ Intel Macs are not supported because they lack the Apple Silicon Skywalk Bluetoo
 
 - **Security:** Pairing uses Bluetooth 6-digit numeric comparison (`SSP_IO_CAPABILITY_DISPLAY_YES_NO`), and the Mac stays non-discoverable after pairing. Phone Headset has **not** been independently audited. See [SECURITY.md](SECURITY.md) for full details and private vulnerability reporting.
 - **Permissions & entitlements:** Requests Microphone (for CoreAudio `VoiceProcessingIO` call audio) and Bluetooth (to pause/restore macOS Bluetooth around Headset Mode). Runs in standard macOS userspace with ad-hoc signing and empty entitlements — no admin password, `sudo`, or privileged daemon is required. Contacts and call history are pulled via Bluetooth PBAP when allowed on the phone and cached locally in plain UTF-8 under `~/Library/Caches/PhoneHeadset/` (`directory.json`, `pb.vcf`, `cch.vcf`) until cleared via **Settings -> Clear** or deleted manually (protected by macOS user permissions and FileVault if enabled). The optional `"Call on Phone"` Siri Shortcut requires enabling **Shortcuts -> Settings -> Advanced -> Allow Running Scripts**, which applies globally to Apple Shortcuts.
-- **Privacy & network audit:** Designed to run locally over Bluetooth with no accounts, analytics, or telemetry. Verified from source: the app's single outbound HTTP call is an optional fallback download of `Call-on-Phone.shortcut` from GitHub Pages if the bundled copy inside `PhoneHeadset.app` is missing.
+- **Privacy & network audit:** Call audio, pairing, and contacts sync stay local over Bluetooth with no accounts, analytics, or telemetry. Verified from source, the app makes at most two optional outbound HTTP requests: (1) an opt-out daily check to `https://api.github.com/repos/igotlinux/PhoneHeadset/releases/latest` (ephemeral session, no cookies or personal data; can be disabled in **Settings -> Updates -> Check Automatically**) to notify you when a new release is available, and (2) an optional fallback download of `Call-on-Phone.shortcut` from GitHub Pages if the bundled copy inside `PhoneHeadset.app` is missing.
 - **Multi-phone behavior:** Connects to one active phone at a time (`phoneheadset-bt` tracks a single active connection and paired address). To switch phones, use **Settings -> Pair New** (or forget the current phone first) and confirm the 6-digit pairing code on the new phone.
 - **Local paths:** `~/Library/Caches/PhoneHeadset/`, `~/Library/Application Support/PhoneHeadset/bt_keys.tlv`, and `~/Library/Logs/PhoneHeadset.log`.
 

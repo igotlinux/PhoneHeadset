@@ -130,7 +130,7 @@ export const PRIVACY_ITEMS = [
   },
   {
     title: 'Audited outbound network calls',
-    body: 'Verified in source: the app sends no telemetry, analytics, or cloud API requests. Its single outbound HTTP request is an optional fallback download of Call-on-Phone.shortcut from GitHub Pages if you click Setup Siri Shortcut and the bundled copy inside the app is missing. Separately, this documentation site loads the Inter font from Google Fonts.',
+    body: 'Verified in source: the app sends no telemetry, analytics, or user data. It makes at most two optional outbound HTTP requests: (1) an opt-out daily check to GitHub Releases (api.github.com/repos/igotlinux/PhoneHeadset/releases/latest using an ephemeral session with no cookies) to notify you when a newer version is available — disable anytime in Settings -> Updates -> Check Automatically — and (2) an optional fallback download of Call-on-Phone.shortcut from GitHub Pages if you click Setup Siri Shortcut and the bundled copy inside the app is missing. Separately, this documentation site loads the Inter font from Google Fonts.',
   },
   {
     title: 'Where local data is stored & retention',

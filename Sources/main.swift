@@ -133,6 +133,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             btn.imagePosition = .imageOnly
             statusItem.length = NSStatusItem.squareLength
             btn.toolTip = "Phone Headset — Connected (\(state.displayPhoneName))"
+        } else if state.btAwayPaused {
+            btn.image = makeStatusIcon(symbol: "phone")
+            btn.title = ""
+            btn.imagePosition = .imageOnly
+            statusItem.length = NSStatusItem.squareLength
+            btn.toolTip = "Phone Headset — Phone is away. Bluetooth is back on."
         } else {
             btn.image = makeStatusIcon(symbol: "phone")
             btn.title = ""

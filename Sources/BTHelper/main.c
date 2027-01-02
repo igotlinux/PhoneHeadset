@@ -3,6 +3,7 @@
 //   PAIR | CONNECT <AA:BB:CC:DD:EE:FF> | DISCONNECT | FORGET <AA:BB:CC:DD:EE:FF>
 //   SYNC_PBAP | ANSWER | HANGUP | DIAL <number> | DTMF <char> | QUIT
 
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -458,7 +459,10 @@ static void hfp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *e
                 btstack_run_loop_set_timer(&pbap_auto_timer, 1500);
                 btstack_run_loop_add_timer(&pbap_auto_timer);
             } else {
-                emit_json_str("error", "message", "HFP connection failed");
+                char st_buf[16];
+                snprintf(st_buf, sizeof(st_buf), "0x%02x", st);
+                fprintf(stderr, "[hfp] SLC connection failed: status=%s\n", st_buf);
+                emit_json_str("connect_failed", "status", st_buf);
             }
             break;
         }
@@ -658,12 +662,17 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
 
 // MARK: - Stdin Command Dispatch
 
+static void shutdown_and_exit(int code) {
+    pbap_close_file();
+    if (sco_handle != HCI_CON_HANDLE_INVALID) sco_stop_audio();
+    btstack_run_loop_remove_data_source(&stdin_ds);
+    hci_power_control(HCI_POWER_OFF);
+    exit(code);
+}
+
 static void handle_command(const char *line) {
     if (strcmp(line, "QUIT") == 0) {
-        pbap_close_file();
-        if (sco_handle != HCI_CON_HANDLE_INVALID) sco_stop_audio();
-        hci_power_control(HCI_POWER_OFF);
-        exit(0);
+        shutdown_and_exit(0);
     } else if (strcmp(line, "PAIR") == 0) {
         open_pairing_window(90000);
     } else if (strncmp(line, "PAIR_ACCEPT ", 12) == 0) {
@@ -691,7 +700,13 @@ static void handle_command(const char *line) {
             has_remote_addr = 1;
             memcpy(allowed_addr, target, sizeof(bd_addr_t));
             has_allowed_addr = 1;
-            hfp_hf_establish_service_level_connection(target);
+            uint8_t st = hfp_hf_establish_service_level_connection(target);
+            if (st != ERROR_CODE_SUCCESS) {
+                char st_buf[16];
+                snprintf(st_buf, sizeof(st_buf), "0x%02x", st);
+                fprintf(stderr, "[hfp] immediate CONNECT %s failed: status=%s\n", bd_addr_to_str(target), st_buf);
+                emit_json_str("connect_failed", "status", st_buf);
+            }
         }
     } else if (strcmp(line, "DISCONNECT") == 0) {
         if (acl_handle != HCI_CON_HANDLE_INVALID) {
@@ -742,14 +757,26 @@ static void handle_command(const char *line) {
 
 static void stdin_handler(btstack_data_source_t *ds, btstack_data_source_callback_type_t type) {
     (void)ds; (void)type;
-    char ch;
-    while (read(STDIN_FILENO, &ch, 1) == 1) {
-        if (ch == '\n' || ch == '\r') {
-            stdin_line[stdin_pos] = '\0';
-            if (stdin_pos > 0) handle_command(stdin_line);
-            stdin_pos = 0;
-        } else if (stdin_pos + 1 < sizeof(stdin_line)) {
-            stdin_line[stdin_pos++] = ch;
+    for (;;) {
+        char ch;
+        ssize_t r = read(STDIN_FILENO, &ch, 1);
+        if (r == 1) {
+            if (ch == '\n' || ch == '\r') {
+                stdin_line[stdin_pos] = '\0';
+                if (stdin_pos > 0) handle_command(stdin_line);
+                stdin_pos = 0;
+            } else if (stdin_pos + 1 < sizeof(stdin_line)) {
+                stdin_line[stdin_pos++] = ch;
+            }
+        } else if (r == 0) {
+            // Parent app exited, crashed, or was force-quit -> release Bluetooth controller immediately
+            fprintf(stderr, "[bt] stdin closed (parent exited) — releasing Bluetooth controller\n");
+            shutdown_and_exit(0);
+        } else {
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+            fprintf(stderr, "[bt] stdin read error (errno=%d) — releasing Bluetooth controller\n", errno);
+            shutdown_and_exit(0);
         }
     }
 }

@@ -211,6 +211,7 @@ struct MenuPopoverView: View {
     @State private var pairPulse = false
     @State private var pastePulse = false
     @State private var clearCachePulse = false
+    @State private var brewCopyPulse = false
     @State private var syncSpinAngle: Double = 0
 
     init(state: AppState, initialTab: PhoneTab = .contacts, initialDial: String = "", onShowLog: @escaping () -> Void, onQuit: @escaping () -> Void) {
@@ -231,6 +232,10 @@ struct MenuPopoverView: View {
 
             if state.btAwayPaused && !state.btEnabled {
                 awayPausedBanner
+            }
+
+            if let update = state.availableUpdate, state.pendingPairRequest == nil, !state.shouldShowInPanelCallCard {
+                updateAvailableBanner(update)
             }
 
             // Only show the in-panel call card if the user dismissed the floating overlay with X
@@ -410,6 +415,100 @@ struct MenuPopoverView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
+        .background(Theme.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.borderStrong, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: Update Available Banner (GitHub Releases — Notify + View Release / Copy brew)
+
+    private func updateAvailableBanner(_ release: UpdateRelease) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                Text("Update available · v\(release.version)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button(action: { state.skipAvailableUpdate() }) {
+                    ZStack {
+                        Capsule().fill(Color.white.opacity(0.001))
+                        Text("Skip")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(Theme.inkMuted)
+                            .padding(.horizontal, 6)
+                            .allowsHitTesting(false)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(height: 22)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(TactileButtonStyle(scale: 0.94))
+                .help("Skip v\(release.version)")
+            }
+
+            if !release.summary.isEmpty {
+                Text(release.summary)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(Theme.inkMuted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                Button(action: {
+                    state.copyBrewUpgradeCommand()
+                    brewCopyPulse = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { brewCopyPulse = false }
+                }) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.white)
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
+                        HStack(spacing: 4) {
+                            Image(systemName: brewCopyPulse ? "checkmark" : "terminal")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text(brewCopyPulse ? "Copied" : "Copy brew")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .foregroundColor(brewCopyPulse ? Theme.callGreen : Theme.ink)
+                        .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(TactileButtonStyle())
+                .help("Copy: \(UpdateChecker.brewUpgradeCommand)")
+
+                Button(action: { state.openAvailableUpdateRelease() }) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.ink)
+                        HStack(spacing: 4) {
+                            Text("View Release")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(TactileButtonStyle())
+                .help("Open GitHub release page in your browser")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .background(Theme.surface)
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -849,7 +948,7 @@ struct MenuPopoverView: View {
     ]
 
     private var keypadTab: some View {
-        let compact = state.shouldShowInPanelCallCard || state.pendingPairRequest != nil
+        let compact = state.shouldShowInPanelCallCard || state.pendingPairRequest != nil || state.availableUpdate != nil
         let tallPanel = state.layout.panelHeight >= 520
         let smallPanel = state.layout.panelHeight <= 455
         let keyHeight: CGFloat = compact
@@ -1278,6 +1377,69 @@ struct MenuPopoverView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .onAppear { state.checkSiriShortcutStatus() }
 
+                Text("UPDATES")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(Theme.inkSubtle)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Check Automatically")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                            Text("Checks GitHub Releases daily · v\(state.currentAppVersion)")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.inkMuted)
+                        }
+                        Spacer(minLength: 6)
+                        MinimalToggle(isOn: $state.autoCheckUpdates)
+                    }
+
+                    Divider().opacity(0.45)
+
+                    HStack(spacing: 8) {
+                        Text(updateStatusLine)
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Theme.inkMuted)
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        let isChecking = (state.updateStatus == .checking)
+                        Button(action: { state.checkForUpdatesManually() }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.white)
+                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                    Text(isChecking ? "Checking…" : "Check Now")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                }
+                                .foregroundColor(isChecking ? Theme.inkSubtle : Theme.ink)
+                                .padding(.horizontal, 10)
+                                .allowsHitTesting(false)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(height: 28)
+                            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                        .buttonStyle(TactileButtonStyle(enabled: !isChecking))
+                        .disabled(isChecking)
+                    }
+
+                    if state.isHomebrewInstall {
+                        Text("Homebrew install detected — run brew upgrade --cask igotlinux/tap/phoneheadset when notified.")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.inkSubtle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
                 Text("APP & TOOLS")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
@@ -1380,6 +1542,27 @@ struct MenuPopoverView: View {
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+        }
+    }
+
+    private var updateStatusLine: String {
+        switch state.updateStatus {
+        case .checking:
+            return "Checking GitHub Releases…"
+        case .available(let rel):
+            return "v\(rel.version) available on GitHub"
+        case .upToDate:
+            if let last = state.lastUpdateCheck {
+                return "Up to date · Checked \(formatRelativeDate(last))"
+            }
+            return "Up to date (v\(state.currentAppVersion))"
+        case .failed(let msg):
+            return msg
+        case .idle:
+            if let last = state.lastUpdateCheck {
+                return "Last checked \(formatRelativeDate(last))"
+            }
+            return state.autoCheckUpdates ? "Checks once every 24 hours" : "Automatic checks off"
         }
     }
 }

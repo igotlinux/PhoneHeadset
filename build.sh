@@ -39,7 +39,7 @@ APP="build/PhoneHeadset.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-SOURCES=(Sources/Core.swift Sources/UI.swift Sources/main.swift)
+SOURCES=(Sources/Core.swift Sources/UpdateChecker.swift Sources/UI.swift Sources/main.swift)
 FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework AVFoundation)
 
 if [[ "$UNIVERSAL" == "true" ]]; then

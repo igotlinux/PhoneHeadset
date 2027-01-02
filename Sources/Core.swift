@@ -1009,6 +1009,22 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     let bt = BluetoothHeadsetManager()
+    let updater = UpdateChecker()
+
+    // In-app GitHub Releases update checker
+    @Published var autoCheckUpdates: Bool {
+        didSet { updater.autoCheckEnabled = autoCheckUpdates }
+    }
+    @Published var updateStatus: UpdateCheckStatus = .idle
+    @Published var lastUpdateCheck: Date?
+
+    var availableUpdate: UpdateRelease? {
+        if case .available(let release) = updateStatus { return release }
+        return nil
+    }
+
+    var currentAppVersion: String { updater.currentVersion }
+    var isHomebrewInstall: Bool { updater.isHomebrewInstall }
 
     // Bluetooth Headset Mode
     private var suppressBTToggleSideEffect = false
@@ -1119,6 +1135,8 @@ final class AppState: ObservableObject {
 
     private init() {
         let defs = UserDefaults.standard
+        self.autoCheckUpdates = updater.autoCheckEnabled
+        self.lastUpdateCheck = updater.lastCheckedAt
         self.pairedPhoneName = defs.string(forKey: "lastBTPhoneName")
         self.pairedPhoneAddr = defs.string(forKey: "lastBTPhoneAddr")
 
@@ -1165,6 +1183,13 @@ final class AppState: ObservableObject {
                 self?.showToast("Blocked unauthorized Bluetooth device (\(addr))")
             }
         }
+        updater.onStateChange = { [weak self] status, checkedAt in
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.updateStatus = status
+                self.lastUpdateCheck = checkedAt
+            }
+        }
     }
 
     func start() {
@@ -1174,6 +1199,7 @@ final class AppState: ObservableObject {
         }
         requestPermissionsOnLaunch()
         checkSiriShortcutStatus()
+        updater.start()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
@@ -1201,8 +1227,29 @@ final class AppState: ObservableObject {
 
     func shutdown() {
         tickTimer?.invalidate()
+        updater.stop()
         stopRingtone()
         bt.stop()
+    }
+
+    func checkForUpdatesManually() {
+        updater.checkNow(manual: true)
+    }
+
+    func skipAvailableUpdate() {
+        guard let rel = availableUpdate else { return }
+        updater.skipRelease(rel)
+    }
+
+    func openAvailableUpdateRelease() {
+        let url = availableUpdate?.releaseURL ?? UpdateChecker.fallbackReleasesPage
+        NSWorkspace.shared.open(url)
+    }
+
+    func copyBrewUpgradeCommand() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(UpdateChecker.brewUpgradeCommand, forType: .string)
+        showToast("Copied: \(UpdateChecker.brewUpgradeCommand)")
     }
 
     private func syncFromBT() {

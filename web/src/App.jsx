@@ -1,7 +1,7 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  Plus,
+  Menu,
   X,
   Download,
   ArrowUpRight,
@@ -17,8 +17,6 @@ import {
   INSTALL_SCRIPT_SRC_URL,
   INSTALL_SCRIPT_URL,
   COMPAT_REPORT_URL,
-  HERO_VIDEO_URL,
-  HERO_REQUIREMENTS,
   BEFORE_YOU_INSTALL,
   TESTED_DEVICES,
   KNOWN_LIMITATIONS,
@@ -28,8 +26,31 @@ import {
   FAQ_ITEMS,
 } from './data/content.js';
 import CopyButton from './components/CopyButton.jsx';
-import DemoCallPlaceholder from './components/DemoCallPlaceholder.jsx';
 import ComparisonSection from './components/ComparisonSection.jsx';
+
+const HERO_DEMOS = [
+  {
+    id: 'incoming',
+    label: 'Incoming Call',
+    src: './demo-walkthrough.mp4',
+    poster: './demo-poster.webp',
+    alt: 'Android incoming call answered on the real macOS top-right HUD',
+  },
+  {
+    id: 'dialer',
+    label: 'Dial & Contacts',
+    src: './demo-dialer.mp4',
+    poster: './demo-dialer-poster.webp',
+    alt: 'Searching PBAP contacts and dialing from the macOS Keypad',
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    src: './demo-settings.mp4',
+    poster: './demo-settings-poster.webp',
+    alt: 'Syncing contacts via PBAP and restoring macOS Bluetooth',
+  },
+];
 
 const TroubleshootingPage = lazy(() => import('./pages/TroubleshootingPage.jsx'));
 const ChangelogPage = lazy(() => import('./pages/ChangelogPage.jsx'));
@@ -63,7 +84,8 @@ export default function App() {
   const [showChecksum, setShowChecksum] = useState(false);
   const [trustTab, setTrustTab] = useState('security');
   const [openFaq, setOpenFaq] = useState(0);
-  const [videoReady, setVideoReady] = useState(false);
+  const [heroDemoId, setHeroDemoId] = useState('incoming');
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const [theme, setTheme] = useState(() => {
     try {
@@ -118,27 +140,15 @@ export default function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (route !== 'home') return;
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const saveData = Boolean(navigator.connection && navigator.connection.saveData);
-    if (reduced || saveData) return;
-    let cancelled = false;
-    const enable = () => {
-      if (!cancelled) setVideoReady(true);
-    };
-    if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(enable, { timeout: 600 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback(id);
-      };
-    }
-    const timer = window.setTimeout(enable, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [route]);
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const activeHeroDemo = HERO_DEMOS.find((d) => d.id === heroDemoId) || HERO_DEMOS[0];
 
   const goPage = (page) => {
     setMenuOpen(false);
@@ -181,15 +191,9 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* === FIXED NAVBAR === */}
-      <motion.nav
-        className="nav-bar"
-        aria-label="Primary navigation"
-        initial={{ y: -16, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.8, ease: EASE }}
-      >
-        <div className="nav-left">
+      {/* === CLEAN MINIMAL NAVBAR === */}
+      <nav className="nav-bar" aria-label="Primary navigation">
+        <div className="nav-inner">
           <a
             className="nav-logo"
             href="#top"
@@ -198,62 +202,51 @@ export default function App() {
               goPage('home');
             }}
           >
-            <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 40 40" fill="none" aria-hidden="true">
               <rect x="7" y="19" width="15" height="5.5" rx="2.75" transform="rotate(-35 7 19)" fill="currentColor" />
               <rect x="17.5" y="24" width="15" height="5.5" rx="2.75" transform="rotate(-35 17.5 24)" fill="currentColor" />
             </svg>
-            <span className="nav-logo-text">PhoneHeadset</span>
+            <span className="nav-logo-text">Phone Headset</span>
           </a>
 
-          <button
-            type="button"
-            className="nav-menu-btn"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-expanded={menuOpen}
-            aria-controls="site-nav-menu"
-          >
-            <span className="nav-menu-icon" aria-hidden="true">
-              {menuOpen ? <X size={12} strokeWidth={3} /> : <Plus size={12} strokeWidth={3} />}
-            </span>
-            <span className="nav-menu-label">{menuOpen ? 'Close' : 'Menu'}</span>
-            <span className="sr-only"> navigation</span>
-          </button>
+          <div className="nav-links" aria-label="Sections">
+            <a href="#install" onClick={(e) => { e.preventDefault(); scrollToSection('install'); }}>Install</a>
+            <a href="#compare" onClick={(e) => { e.preventDefault(); scrollToSection('compare'); }}>Compare</a>
+            <a href="#tested" onClick={(e) => { e.preventDefault(); scrollToSection('tested'); }}>Tested</a>
+            <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a>
+            <a href="#/troubleshooting" onClick={(e) => { e.preventDefault(); goPage('troubleshooting'); }}>Troubleshooting</a>
+            <a href="#/changelog" onClick={(e) => { e.preventDefault(); goPage('changelog'); }}>Changelog</a>
+          </div>
 
-          <div className="nav-tags" aria-label="Platform highlights">
-            <span>Apple Silicon</span>
-            <span>Mac Mic + Siri</span>
+          <div className="nav-right">
+            <a className="nav-gh-link" href={REPO_URL} target="_blank" rel="noreferrer">
+              <span>GitHub</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+
+            <button
+              type="button"
+              className="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="nav-mobile-toggle"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-controls="site-nav-menu"
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            >
+              {menuOpen ? <X size={17} aria-hidden="true" /> : <Menu size={17} aria-hidden="true" />}
+            </button>
           </div>
         </div>
-
-        <div className="nav-right">
-          <button
-            type="button"
-            className="nav-right-pill"
-            onClick={() => openTrustTab('architecture')}
-          >
-            <span className="nav-right-icon" aria-hidden="true">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="5" r="2.2" fill="currentColor" />
-                <circle cx="12" cy="19" r="2.2" fill="currentColor" />
-                <circle cx="5" cy="12" r="2.2" fill="currentColor" />
-                <circle cx="19" cy="12" r="2.2" fill="currentColor" />
-                <path d="M12 7.5v9M7.5 12h9" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
-              </svg>
-            </span>
-            <span className="nav-right-label">Tech Details</span>
-          </button>
-
-          <button
-            type="button"
-            className="theme-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
-          </button>
-        </div>
-      </motion.nav>
+      </nav>
 
       {/* === MENU OVERLAY === */}
       <AnimatePresence>
@@ -333,100 +326,56 @@ export default function App() {
         </Suspense>
       ) : (
         <>
-          {/* === FULL-SCREEN HERO === */}
-          <header className="page" id="top">
-            <div className="video-container" aria-hidden="true">
-              {videoReady && (
-                <motion.div
-                  className="video-wrapper"
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 1.8, ease: EASE }}
-                >
+          {/* === MINIMAL HERO: FEW WORDS + BIG VIDEO === */}
+          <header className="hero-page" id="top">
+            <div className="hero-stack">
+              <h1 className="hero-heading">Talk on Android With Your Mac Mic.</h1>
+              <p className="hero-sub">
+                Free, open-source macOS app over Bluetooth HFP. Apple Silicon · pauses other Mac Bluetooth while connected.
+              </p>
+
+              <div className="hero-cta-row">
+                <button type="button" className="btn-primary" onClick={() => scrollToSection('install')}>
+                  <Download size={14} aria-hidden="true" />
+                  <span>Download {latest.tag}</span>
+                </button>
+                <a className="btn-outline" href={REPO_URL} target="_blank" rel="noreferrer">
+                  <span>GitHub</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="hero-video-shell">
+                <div className="hero-media-frame">
                   <video
-                    src={HERO_VIDEO_URL}
-                    autoPlay
+                    key={activeHeroDemo.id}
+                    src={activeHeroDemo.src}
+                    poster={activeHeroDemo.poster}
+                    autoPlay={!prefersReducedMotion}
                     muted
                     loop
                     playsInline
-                    preload="none"
+                    controls
+                    preload="metadata"
+                    aria-label={activeHeroDemo.alt}
                   />
-                </motion.div>
-              )}
-            </div>
-
-            <div className="spacer" />
-
-            <div className="bottom-footer">
-              <motion.div
-                className="footer-inner"
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 1.0, delay: 0.5, ease: EASE }}
-              >
-                <div className="footer-left">
-                  <motion.div
-                    className="footer-subtitle"
-                    initial={{ y: 16, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
-                  >
-                    <span className="dot" aria-hidden="true" />
-                    <span>
-                      Open-source Mac headset for Android calls &amp; Siri ·{' '}
-                      <button
-                        type="button"
-                        className="subtitle-version-link"
-                        onClick={() => goPage('changelog')}
-                      >
-                        {latest.tag} ({formatReleaseDate(latest.publishedAt)}, {latest.prerelease ? 'Pre-release' : 'Stable'})
-                      </button>
-                    </span>
-                  </motion.div>
-
-                  <motion.h1
-                    className="footer-heading"
-                    initial={{ y: 20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.8, ease: EASE }}
-                  >
-                    <div>Talk on Android</div>
-                    <div>With Your Mac Mic.</div>
-                  </motion.h1>
-
-                  <ul className="req-line" aria-label="System requirements and trade-offs">
-                    {HERO_REQUIREMENTS.map((req) => (
-                      <li key={req.label}>{req.label}</li>
-                    ))}
-                  </ul>
-
-                  <motion.div
-                    className="footer-buttons"
-                    initial={{ y: 16, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 1.0, ease: EASE }}
-                  >
-                    <button type="button" className="btn-primary" onClick={() => scrollToSection('install')}>
-                      Download for Mac
-                    </button>
-                    <button type="button" className="btn-outline" onClick={() => scrollToSection('screenshots')}>
-                      Watch Walkthrough
-                    </button>
-                  </motion.div>
                 </div>
 
-                <div className="footer-tags">
-                  <button type="button" className="tag-button" onClick={() => scrollToSection('compare')}>
-                    Compare
-                  </button>
-                  <button type="button" className="tag-button" onClick={() => scrollToSection('tested')}>
-                    Tested Devices
-                  </button>
-                  <button type="button" className="tag-button" onClick={() => goPage('troubleshooting')}>
-                    Troubleshooting
-                  </button>
+                <div className="hero-demo-tabs" role="tablist" aria-label="Demo scenes">
+                  {HERO_DEMOS.map((demo) => (
+                    <button
+                      key={demo.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={heroDemoId === demo.id}
+                      className={`hero-demo-tab ${heroDemoId === demo.id ? 'is-active' : ''}`}
+                      onClick={() => setHeroDemoId(demo.id)}
+                    >
+                      {demo.label}
+                    </button>
+                  ))}
                 </div>
-              </motion.div>
+              </div>
             </div>
           </header>
 
@@ -644,28 +593,20 @@ export default function App() {
               </div>
             </section>
 
-            {/* === SECTION 2: WALKTHROUGH VIDEO & INTERFACE === */}
+            {/* === SECTION 2: INTERFACE SCREENSHOTS === */}
             <section className="section" id="screenshots" aria-labelledby="screenshots-heading">
               <div className="section-inner">
                 <div className="section-header-split">
                   <div>
-                    <div className="section-kicker">See It In Action</div>
+                    <div className="section-kicker">Interface · {latest.tag}</div>
                     <h2 className="section-title" id="screenshots-heading">Clean native macOS interface.</h2>
                   </div>
                   <p className="section-desc">
-                    Bluetooth HFP call audio with CoreAudio echo cancellation, PBAP contacts &amp; recents, floating call banners, and keypad DTMF — no Android app required.
+                    Bluetooth HFP call audio with CoreAudio echo cancellation, PBAP contacts &amp; recents, floating call banners, away-timeout Bluetooth restore, and keypad DTMF — no Android app required.
                   </p>
                 </div>
 
-                <div id="demo">
-                  <DemoCallPlaceholder
-                    src="./demo-walkthrough.mp4"
-                    poster="./demo-poster.webp"
-                    caption="Product interface demo (v2.0.4, 11s): incoming Android call answered on the real macOS top-right HUD with two-way Bluetooth HFP routing. An unedited live-camera microphone call recording will be added once captured."
-                  />
-                </div>
-
-                <div className="shots-grid" style={{ marginTop: '24px' }}>
+                <div className="shots-grid">
                   <figure className="shot-card">
                     <picture>
                       <source

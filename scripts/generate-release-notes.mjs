@@ -112,7 +112,7 @@ if (prevTag) {
   }
 }
 
-// Extract Co-authored-by trailers (e.g. Co-authored-by: Name <user@users.noreply.github.com>)
+// Extract Co-authored-by trailers and issue/proposal @handle credits
 for (const c of commits) {
   if (c.author) nameSet.add(c.author);
   const coMatches = c.body.matchAll(/^Co-authored-by:\s*(.+?)\s*<([^>]+)>/gim);
@@ -121,6 +121,10 @@ for (const c of commits) {
     const noreply = email.match(/^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/i);
     if (noreply) handleSet.add(`@${noreply[1]}`);
     else if (m[1]) nameSet.add(m[1].trim());
+  }
+  const creditMatches = c.body.matchAll(/\b(?:proposed|reported|suggested)\s+by\s+@([A-Za-z0-9-]+)/gi);
+  for (const m of creditMatches) {
+    if (m[1]) handleSet.add(`@${m[1]}`);
   }
 }
 

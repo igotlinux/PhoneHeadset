@@ -382,17 +382,64 @@ enum VCardParser {
     }
 }
 
+// MARK: - Away Timeout Option (Issue #1)
+
+enum AwayTimeoutOption: Int, CaseIterable, Identifiable {
+    case oneMinute = 60
+    case threeMinutes = 180
+    case fiveMinutes = 300
+    case tenMinutes = 600
+    case fifteenMinutes = 900
+    case never = 0
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .oneMinute:      return "1 minute"
+        case .threeMinutes:   return "3 minutes"
+        case .fiveMinutes:    return "5 minutes"
+        case .tenMinutes:     return "10 minutes"
+        case .fifteenMinutes: return "15 minutes"
+        case .never:          return "Never"
+        }
+    }
+}
+
 // MARK: - Pure Bluetooth Headset Engine (BTstack HFP + PBAP + Mutual SSP Security + CoreAudio AEC)
 
 final class BluetoothHeadsetManager {
+    static let savedBTPowerKey = "savedSystemBTPowerState"
+    static let awayTimeoutKey = "btAwayTimeoutSeconds"
+    static let reconnectBackoffSeconds: [TimeInterval] = [2, 5, 15]
+    static let reconnectSteadyInterval: TimeInterval = 30
+    static let connectWatchdogSeconds: TimeInterval = 22
+
     private var proc: Process?
     private var stdinPipe: Pipe?
     private var savedBTPower: Int32?
     private var isStopping = false
+    private var startGen: UInt64 = 0
+
+    private var reconnectTimer: Timer?
+    private var connectWatchdogTimer: Timer?
+    private var awayTimer: Timer?
+    private var awaySince: Date?
+    private var reconnectAttempt: Int = 0
+    private var connectInFlight: Bool = false
+
+    var awayTimeoutSeconds: TimeInterval = 300 {
+        didSet {
+            DispatchQueue.main.async { [weak self] in
+                self?.rescheduleAwayTimer()
+            }
+        }
+    }
 
     private(set) var isRunning = false
     private(set) var isConnected = false
     private(set) var isDiscoverable = false
+    private(set) var isAwayPaused = false
     private(set) var isRinging = false
     private(set) var isInCall = false
     private(set) var isDialing = false
@@ -433,12 +480,39 @@ final class BluetoothHeadsetManager {
         _ = getSystemBTPower()
     }
 
+    /// If the previous session crashed or was force-quit while macOS Bluetooth was paused,
+    /// restore the persisted pre-headset Bluetooth power state first and clear the saved flag.
+    @discardableResult
+    static func restoreSystemBTIfNeededOnLaunch() -> Bool {
+        let defs = UserDefaults.standard
+        guard let saved = defs.object(forKey: savedBTPowerKey) as? Int else { return false }
+        log("BT recovery: previous session left saved Bluetooth state (\(saved)) — restoring macOS Bluetooth")
+        if saved != 0 {
+            setSystemBTPower(Int32(saved))
+        }
+        defs.removeObject(forKey: savedBTPowerKey)
+        defs.synchronize()
+        return saved != 0
+    }
+
     static var helperPath: String? {
         if let dir = Bundle.main.executableURL?.deletingLastPathComponent() {
             let bundled = dir.appendingPathComponent("phoneheadset-bt").path
             if FileManager.default.isExecutableFile(atPath: bundled) { return bundled }
         }
         return nil
+    }
+
+    private var savedPairedAddr: String? {
+        if let a = remoteAddr, !a.isEmpty { return a }
+        if let stored = UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !stored.isEmpty {
+            return stored
+        }
+        return nil
+    }
+
+    private var canAutoReconnect: Bool {
+        isRunning && !isStopping && !isConnected && !isDiscoverable && pendingPairRequest == nil && savedPairedAddr != nil
     }
 
     func start() {
@@ -449,20 +523,34 @@ final class BluetoothHeadsetManager {
             notify()
             return
         }
+        cancelReconnectAndAwayTimers()
+        startGen &+= 1
+        let gen = startGen
+        isAwayPaused = false
         isStopping = false
         isRunning = true
         statusText = "Switching off macOS Bluetooth…"
         notify()
 
-        let prevPower = BluetoothHeadsetManager.getSystemBTPower() ?? 1
+        let defs = UserDefaults.standard
+        let prevPower: Int32
+        if let persisted = defs.object(forKey: Self.savedBTPowerKey) as? Int {
+            prevPower = Int32(persisted)
+        } else {
+            prevPower = BluetoothHeadsetManager.getSystemBTPower() ?? 1
+            defs.set(Int(prevPower), forKey: Self.savedBTPowerKey)
+            defs.synchronize()
+        }
         savedBTPower = prevPower
-        if prevPower != 0 {
-            log("BT: pausing macOS system Bluetooth (restores on off/quit)")
+
+        let currentPower = BluetoothHeadsetManager.getSystemBTPower() ?? prevPower
+        if currentPower != 0 {
+            log("BT: pausing macOS system Bluetooth (saved power=\(prevPower), restores on off/quit/crash)")
             BluetoothHeadsetManager.setSystemBTPower(0)
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + (prevPower != 0 ? 1.3 : 0.1)) { [weak self] in
-            guard let self = self, self.isRunning, !self.isStopping else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (currentPower != 0 ? 1.3 : 0.1)) { [weak self] in
+            guard let self = self, self.startGen == gen, self.isRunning, !self.isStopping else { return }
             self.launchHelper(path: helper)
         }
     }
@@ -501,10 +589,11 @@ final class BluetoothHeadsetManager {
             DispatchQueue.main.async {
                 guard let self = self, self.proc === pr else { return }
                 log("BT: helper exited (\(pr.terminationStatus))")
+                self.cancelReconnectAndAwayTimers()
                 self.proc = nil
                 self.stdinPipe = nil
                 let wasStopping = self.isStopping
-                self.resetState(status: wasStopping ? "Off" : "Stopped — toggle on to retry")
+                self.resetState(status: wasStopping ? (self.isAwayPaused ? "Phone is away. Bluetooth is back on." : "Off") : "Stopped — toggle on to retry")
                 self.restoreSystemBT()
                 self.notify()
             }
@@ -519,6 +608,7 @@ final class BluetoothHeadsetManager {
             notify()
         } catch {
             log("BT: launch failed: \(error)")
+            cancelReconnectAndAwayTimers()
             resetState(status: "Launch failed")
             restoreSystemBT()
             notify()
@@ -526,8 +616,30 @@ final class BluetoothHeadsetManager {
     }
 
     func stop() {
+        startGen &+= 1
+        cancelReconnectAndAwayTimers()
+        guard isRunning || proc != nil || savedBTPower != nil else {
+            if isAwayPaused {
+                isAwayPaused = false
+                statusText = "Off"
+                notify()
+            }
+            return
+        }
+        isStopping = true
+        isAwayPaused = false
+        terminateHelperAndRestore(status: "Off")
+    }
+
+    private func stopForPhoneAway() {
+        cancelReconnectAndAwayTimers()
         guard isRunning || proc != nil || savedBTPower != nil else { return }
         isStopping = true
+        isAwayPaused = true
+        terminateHelperAndRestore(status: "Phone is away. Bluetooth is back on.")
+    }
+
+    private func terminateHelperAndRestore(status: String) {
         send("QUIT")
         if let p = proc, p.isRunning {
             p.terminate()
@@ -535,18 +647,22 @@ final class BluetoothHeadsetManager {
         }
         proc = nil
         stdinPipe = nil
-        resetState(status: "Off")
+        resetState(status: status)
         restoreSystemBT()
         notify()
     }
 
     private func restoreSystemBT() {
-        if let prev = savedBTPower {
-            savedBTPower = nil
-            if prev != 0 {
+        let defs = UserDefaults.standard
+        let prev: Int32? = savedBTPower ?? (defs.object(forKey: Self.savedBTPowerKey) as? Int).map { Int32($0) }
+        savedBTPower = nil
+        if let p = prev {
+            if p != 0 {
                 log("BT: restoring macOS system Bluetooth")
-                BluetoothHeadsetManager.setSystemBTPower(prev)
+                BluetoothHeadsetManager.setSystemBTPower(p)
             }
+            defs.removeObject(forKey: Self.savedBTPowerKey)
+            defs.synchronize()
         }
     }
 
@@ -566,13 +682,113 @@ final class BluetoothHeadsetManager {
         statusText = status
     }
 
+    // MARK: - Reconnect Backoff (2s, 5s, 15s, then 30s) & Away Timeout
+
+    private func cancelReconnectAndAwayTimers() {
+        reconnectTimer?.invalidate()
+        reconnectTimer = nil
+        connectWatchdogTimer?.invalidate()
+        connectWatchdogTimer = nil
+        awayTimer?.invalidate()
+        awayTimer = nil
+        awaySince = nil
+        reconnectAttempt = 0
+        connectInFlight = false
+    }
+
+    private func startAwayWindowIfNeeded() {
+        guard canAutoReconnect else { return }
+        if awaySince == nil {
+            awaySince = Date()
+        }
+        rescheduleAwayTimer()
+    }
+
+    private func rescheduleAwayTimer() {
+        awayTimer?.invalidate()
+        awayTimer = nil
+        guard canAutoReconnect, let started = awaySince, awayTimeoutSeconds > 0 else { return }
+        let remaining = max(0.5, awayTimeoutSeconds - Date().timeIntervalSince(started))
+        awayTimer = Timer.scheduledTimer(withTimeInterval: remaining, repeats: false) { [weak self] _ in
+            self?.handleAwayTimeout()
+        }
+    }
+
+    private func handleAwayTimeout() {
+        awayTimer?.invalidate()
+        awayTimer = nil
+        guard canAutoReconnect else { return }
+        log("BT: phone away for \(Int(awayTimeoutSeconds))s — stopping helper and restoring macOS Bluetooth")
+        stopForPhoneAway()
+    }
+
+    static func nextBackoffDelay(forAttempt attempt: Int) -> TimeInterval {
+        if attempt < reconnectBackoffSeconds.count {
+            return reconnectBackoffSeconds[attempt]
+        }
+        return reconnectSteadyInterval
+    }
+
+    private func scheduleNextReconnect() {
+        guard canAutoReconnect else {
+            cancelReconnectAndAwayTimers()
+            return
+        }
+        startAwayWindowIfNeeded()
+        reconnectTimer?.invalidate()
+        connectWatchdogTimer?.invalidate()
+        connectWatchdogTimer = nil
+
+        let delay = Self.nextBackoffDelay(forAttempt: reconnectAttempt)
+        let attemptNum = reconnectAttempt + 1
+        reconnectAttempt += 1
+        statusText = "Waiting for paired phone (retry in \(Int(delay))s)…"
+        log("BT: phone unreachable — scheduling reconnect #\(attemptNum) in \(Int(delay))s")
+
+        reconnectTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            self?.performReconnectAttempt()
+        }
+    }
+
+    private func performReconnectAttempt() {
+        reconnectTimer?.invalidate()
+        reconnectTimer = nil
+        guard canAutoReconnect, let addr = savedPairedAddr else {
+            cancelReconnectAndAwayTimers()
+            return
+        }
+        connectInFlight = true
+        statusText = "Reconnecting to paired phone…"
+        log("BT: reconnect attempt #\(reconnectAttempt) -> CONNECT \(addr)")
+        send("CONNECT \(addr)")
+        startConnectWatchdog()
+        notify()
+    }
+
+    private func startConnectWatchdog() {
+        connectWatchdogTimer?.invalidate()
+        connectWatchdogTimer = Timer.scheduledTimer(withTimeInterval: Self.connectWatchdogSeconds, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.connectWatchdogTimer = nil
+            guard self.connectInFlight, self.canAutoReconnect else { return }
+            self.connectInFlight = false
+            log("BT: connect attempt timed out — backing off")
+            self.scheduleNextReconnect()
+            self.notify()
+        }
+    }
+
     func send(_ cmd: String) {
         guard let h = stdinPipe?.fileHandleForWriting,
               let data = (cmd + "\n").data(using: .utf8) else { return }
         try? h.write(contentsOf: data)
     }
 
-    func startPairing() { send("PAIR") }
+    func startPairing() {
+        cancelReconnectAndAwayTimers()
+        isAwayPaused = false
+        send("PAIR")
+    }
     func acceptPairing(addr: String) {
         pendingPairRequest = nil
         send("PAIR_ACCEPT \(addr)")
@@ -590,6 +806,8 @@ final class BluetoothHeadsetManager {
     func sendDTMF(_ ch: String) { send("DTMF \(ch)") }
 
     func forgetPairedPhone() {
+        cancelReconnectAndAwayTimers()
+        isAwayPaused = false
         if let addr = remoteAddr ?? UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !addr.isEmpty {
             send("FORGET \(addr)")
         } else {
@@ -613,16 +831,22 @@ final class BluetoothHeadsetManager {
         case "ready":
             let addr = obj["addr"] ?? ""
             log("BT: controller ready [\(addr)]")
-            if let last = UserDefaults.standard.string(forKey: "lastBTPhoneAddr"), !last.isEmpty {
+            if let last = savedPairedAddr {
                 log("BT: locked to paired phone \(last) — reconnecting (non-discoverable)")
                 isDiscoverable = false
+                connectInFlight = true
+                reconnectAttempt = 0
+                startAwayWindowIfNeeded()
                 statusText = "Reconnecting to paired phone…"
                 send("CONNECT \(last)")
+                startConnectWatchdog()
             } else {
+                cancelReconnectAndAwayTimers()
                 log("BT: no paired phone yet — opening 90s pairing window")
                 send("PAIR")
             }
         case "discoverable":
+            cancelReconnectAndAwayTimers()
             isDiscoverable = true
             if !isConnected {
                 statusText = "Pairing mode (90s) — select \"PhoneHeadset\" on phone"
@@ -634,6 +858,7 @@ final class BluetoothHeadsetManager {
                 statusText = "Locked (hidden) — click Pair New to add a phone"
             }
         case "pair_request":
+            cancelReconnectAndAwayTimers()
             let addr = obj["addr"] ?? ""
             let passkey = obj["passkey"] ?? ""
             if !addr.isEmpty && !passkey.isEmpty {
@@ -653,6 +878,8 @@ final class BluetoothHeadsetManager {
             log("BT SECURITY: blocked unauthorized request from \(addr)")
             onSecurityBlocked?(addr)
         case "connected":
+            cancelReconnectAndAwayTimers()
+            isAwayPaused = false
             isConnected = true
             isDiscoverable = false
             pendingPairRequest = nil
@@ -672,7 +899,21 @@ final class BluetoothHeadsetManager {
                     UserDefaults.standard.set(n, forKey: "lastBTPhoneName")
                 }
             }
+        case "connect_failed":
+            let st = obj["status"] ?? "?"
+            connectInFlight = false
+            connectWatchdogTimer?.invalidate()
+            connectWatchdogTimer = nil
+            log("BT: connect attempt failed (status=\(st))")
+            if canAutoReconnect {
+                scheduleNextReconnect()
+            } else if !isConnected {
+                statusText = isDiscoverable ? "Pairing mode — waiting for phone" : "Waiting for paired phone"
+            }
         case "disconnected":
+            connectInFlight = false
+            connectWatchdogTimer?.invalidate()
+            connectWatchdogTimer = nil
             isConnected = false
             isRinging = false
             isInCall = false
@@ -681,8 +922,13 @@ final class BluetoothHeadsetManager {
             isSyncingPBAP = false
             callerNumber = nil
             callerAlpha = nil
-            statusText = isDiscoverable ? "Pairing mode — waiting for phone" : "Waiting for paired phone"
             log("BT: phone disconnected")
+            if canAutoReconnect {
+                scheduleNextReconnect()
+            } else {
+                cancelReconnectAndAwayTimers()
+                statusText = isDiscoverable ? "Pairing mode — waiting for phone" : "Waiting for paired phone"
+            }
         case "ring":
             let ringing = (obj["ringing"] != "false")
             isRinging = ringing
@@ -765,20 +1011,28 @@ final class AppState: ObservableObject {
     let bt = BluetoothHeadsetManager()
 
     // Bluetooth Headset Mode
+    private var suppressBTToggleSideEffect = false
     @Published var btEnabled: Bool = false {
         didSet {
-            guard btEnabled != oldValue else { return }
+            guard btEnabled != oldValue, !suppressBTToggleSideEffect else { return }
             if btEnabled { bt.start() } else { bt.stop() }
         }
     }
     @Published var btStatus: String = "Off"
     @Published var btConnected: Bool = false
     @Published var btDiscoverable: Bool = false
+    @Published var btAwayPaused: Bool = false
     @Published var btScoActive: Bool = false
     @Published var btScoCodec: String = ""
     @Published var pairedPhoneName: String?
     @Published var pairedPhoneAddr: String?
     @Published var pendingPairRequest: PairingRequest?
+    @Published var awayTimeout: AwayTimeoutOption {
+        didSet {
+            UserDefaults.standard.set(awayTimeout.rawValue, forKey: BluetoothHeadsetManager.awayTimeoutKey)
+            bt.awayTimeoutSeconds = TimeInterval(awayTimeout.rawValue)
+        }
+    }
 
     // Live call state + overlay/panel routing
     @Published var isRinging = false
@@ -851,6 +1105,7 @@ final class AppState: ObservableObject {
         if pendingPairRequest != nil { return "Confirm pairing request…" }
         if btScoActive { return "In Call · \(btScoCodec.isEmpty ? "Mac Mic + Speaker" : btScoCodec)" }
         if btConnected { return "Connected over Bluetooth" }
+        if btAwayPaused { return "Phone is away. Bluetooth is back on." }
         return btEnabled ? btStatus : "Bluetooth Off"
     }
 
@@ -866,6 +1121,16 @@ final class AppState: ObservableObject {
         let defs = UserDefaults.standard
         self.pairedPhoneName = defs.string(forKey: "lastBTPhoneName")
         self.pairedPhoneAddr = defs.string(forKey: "lastBTPhoneAddr")
+
+        let initialTimeout: AwayTimeoutOption
+        if defs.object(forKey: BluetoothHeadsetManager.awayTimeoutKey) != nil,
+           let savedTimeout = AwayTimeoutOption(rawValue: defs.integer(forKey: BluetoothHeadsetManager.awayTimeoutKey)) {
+            initialTimeout = savedTimeout
+        } else {
+            initialTimeout = .fiveMinutes
+        }
+        self.awayTimeout = initialTimeout
+        bt.awayTimeoutSeconds = TimeInterval(initialTimeout.rawValue)
 
         let savedTone = defs.string(forKey: "selectedRingtone")
         let defaultTone = AppState.availableRingtones.first?.file ?? ""
@@ -903,6 +1168,10 @@ final class AppState: ObservableObject {
     }
 
     func start() {
+        // Restore macOS Bluetooth first if the previous session crashed or was force-quit
+        if BluetoothHeadsetManager.restoreSystemBTIfNeededOnLaunch() {
+            showToast("Restored macOS Bluetooth from previous session")
+        }
         requestPermissionsOnLaunch()
         checkSiriShortcutStatus()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -940,6 +1209,7 @@ final class AppState: ObservableObject {
         btStatus = bt.statusText
         btConnected = bt.isConnected
         btDiscoverable = bt.isDiscoverable
+        btAwayPaused = bt.isAwayPaused
         btScoActive = bt.isScoOpen
         btScoCodec = bt.scoCodec
         isSyncingContacts = bt.isSyncingPBAP
@@ -947,10 +1217,16 @@ final class AppState: ObservableObject {
         if let n = bt.remoteName, !n.isEmpty { pairedPhoneName = n }
         if let a = bt.remoteAddr, !a.isEmpty { pairedPhoneAddr = a }
         if !bt.isRunning && btEnabled {
+            suppressBTToggleSideEffect = true
             btEnabled = false
+            suppressBTToggleSideEffect = false
         }
         updateCallState()
         onStatusBarUpdate?()
+    }
+
+    func reconnectAfterAway() {
+        btEnabled = true
     }
 
     func acceptPendingPairing() {

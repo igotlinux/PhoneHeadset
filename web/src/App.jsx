@@ -74,11 +74,11 @@ export default function App() {
   });
 
   const latest = releasesData.latest || {
-    tag: 'v2.0.3',
-    version: '2.0.3',
+    tag: 'v2.0.4',
+    version: '2.0.4',
     publishedAt: '',
     prerelease: false,
-    dmgName: 'PhoneHeadset-2.0.3-macOS.dmg',
+    dmgName: 'PhoneHeadset-2.0.4-macOS.dmg',
     dmgUrl: `${REPO_URL}/releases/latest`,
     dmgSize: 0,
     dmgSha256: 'See checksums.txt in GitHub Releases',

@@ -1,38 +1,86 @@
-# Phone Headset — Bluetooth HFP Mac Mic & Speakers for Android Calls
+<div align="center">
 
-An open-source macOS menu-bar app for Apple Silicon Macs that lets you use your Mac’s microphone and speakers on Android cellular calls over Bluetooth HFP, sync contacts and recent calls via PBAP, and optionally dial with a Siri Shortcut.
+<img src="web/public/favicon.svg" width="76" height="76" alt="Phone Headset app icon" />
 
-**[Website](https://igotlinux.github.io/PhoneHeadset/)** · **[Releases & Checksums](https://github.com/igotlinux/PhoneHeadset/releases/latest)** · **[Security Policy](SECURITY.md)** · **[Report a Device Result](https://github.com/igotlinux/PhoneHeadset/issues/new?template=compatibility-report.md)**
+# Phone Headset
+
+### Answer and make Android phone calls on your MacBook — using your Mac's mic and speakers.
+
+A free, open-source macOS menu-bar app for Apple Silicon Macs that turns your Mac into a native Bluetooth Hands-Free (HFP) headset for your Android phone. Talk directly through your MacBook’s microphone and speakers, sync contacts and recent calls over Bluetooth PBAP, and optionally dial with Siri — **no Android companion app, no Wi-Fi, no ADB, and no cloud account required.**
+
+<p align="center">
+  <a href="https://github.com/igotlinux/PhoneHeadset/releases/latest"><img src="https://img.shields.io/github/v/release/igotlinux/PhoneHeadset?style=flat-square&color=111111&label=release" alt="Latest GitHub release" /></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-111111?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Android-Bluetooth_HFP_%2F_PBAP-3ddc84?style=flat-square&logo=android&logoColor=white&labelColor=111111" alt="Android Bluetooth HFP and PBAP" />
+  <img src="https://img.shields.io/badge/Android_App-Not_Required-555555?style=flat-square&labelColor=111111" alt="No Android companion app required" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_%2B_BTstack-555555?style=flat-square&labelColor=111111" alt="MIT app source and BTstack non-commercial license" /></a>
+</p>
+
+<p align="center">
+  <a href="https://igotlinux.github.io/PhoneHeadset/"><strong>Website</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#why-bluetooth-hfp-instead-of-wi-fi-or-adb">How It Works</a> ·
+  <a href="#requirements--before-you-install">Requirements</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-phone-headset-compares-last-checked-december-21-2026">Compare</a> ·
+  <a href="#frequently-asked-questions">FAQ</a> ·
+  <a href="https://github.com/igotlinux/PhoneHeadset/releases/latest">Releases &amp; Checksums</a>
+</p>
+
+<br />
+
+<p align="center">
+  <img src="web/public/screenshots/contacts.png" width="250" alt="Phone Headset macOS menu-bar Contacts tab synced from Android over Bluetooth PBAP" />
+  <img src="web/public/screenshots/keypad.png" width="250" alt="Phone Headset macOS Keypad tab with phone number paste and DTMF dialpad" />
+  <img src="web/public/screenshots/bluetooth.png" width="250" alt="Phone Headset macOS Settings tab for Bluetooth Headset Mode, contacts sync, and Siri setup" />
+</p>
+<p align="center">
+  <img src="web/public/screenshots/incoming-call.png" width="380" alt="Floating macOS incoming Android call banner with Answer and Decline controls" />
+  <img src="web/public/screenshots/active-call.png" width="380" alt="Floating macOS active Android call banner showing live call timer and Mac mic audio" />
+</p>
+
+</div>
+
+---
+
+## Features
+
+| Feature | What it does |
+|---|---|
+| **Two-Way Mac Mic & Speakers** | Answer, dial, and talk on Android cellular calls using your MacBook’s built-in microphone and speakers (or wired headphones) over Bluetooth HFP (`mSBC 16 kHz` wideband when supported by the phone, or `CVSD 8 kHz`), with CoreAudio `VoiceProcessingIO` acoustic echo cancellation (AEC). |
+| **No Android App, Wi-Fi, or ADB** | Speaks standard Bluetooth Hands-Free Profile (HFP 1.7) directly to Android. There is no companion APK to install on your phone, no USB or wireless debugging to configure, no same-network Wi-Fi dependency, and no cloud account. |
+| **Floating Call Banners & Dialpad** | Native SwiftUI menu-bar popover plus floating incoming and active call HUDs with Answer, Decline, End, live call timer, clipboard number paste, and keypad DTMF tones. |
+| **Contacts & Call History Sync** | Pulls your Android contacts and recent calls locally over Bluetooth PBAP so incoming calls show caller names and you can search and dial straight from your Mac. |
+| **Optional "Hey Siri" Dialing** | Ships an optional `"Call on Phone"` macOS Shortcut so you can place Android calls hands-free via Siri with local phonetic contact matching. |
+| **Auto-Reconnect & Bluetooth Restore** | Retries automatically if you step away with your phone and come back (`2s -> 5s -> 15s -> 30s`), restores macOS Bluetooth automatically after a configurable away timeout (default 5 min), and recovers macOS Bluetooth on relaunch after a crash or force quit. |
+
+## Why Bluetooth HFP Instead of Wi-Fi or ADB?
+
+Most open-source Android-to-Mac continuity and Phone Link utilities connect over local Wi-Fi, KDE Connect, or ADB (`scrcpy`). They work well for notifications, clipboard sync, file transfers, screen mirroring, and call banners (Answer/Decline), while **actual two-way cellular voice audio stays on the Android phone**.
+
+**Phone Headset** focuses specifically on making and answering Android phone calls with your Mac’s microphone and speakers. It implements Bluetooth HFP 1.7 and PBAP directly in userspace (`BTstack` over Apple Silicon Skywalk channels), so your Android phone treats your MacBook like a standard Bluetooth hands-free headset — routing call audio both ways without installing anything on Android.
+
+## Requirements & Before You Install
 
 > [!NOTE]
-> **Requirements & quick heads-up:**
-> - **Apple Silicon Macs (M1–M4):** Targets macOS 13+ (tested on macOS 26.3); Intel Macs aren't supported.
-> - **Bluetooth pauses while connected:** Headset Mode uses its own Bluetooth stack (BTstack over Skywalk), so other Bluetooth devices (AirPods, Bluetooth mouse/keyboard) pause while you're connected and reconnect automatically when you disconnect or quit. Use your Mac's built-in mic/speakers or wired headphones during calls.
-> - **First launch:** Builds are open-source and ad-hoc signed (not Apple-notarized), so use **right-click → Open** once on first launch.
-> - **Good to know:** Relies on macOS Skywalk Bluetooth channels (may need an update after major macOS upgrades) and isn't meant for emergency calls.
-
-<p align="center">
-  <img src="web/public/screenshots/contacts.png" width="260" alt="Phone Headset Contacts tab" />
-  <img src="web/public/screenshots/keypad.png" width="260" alt="Phone Headset Keypad tab" />
-  <img src="web/public/screenshots/bluetooth.png" width="260" alt="Phone Headset Settings tab" />
-</p>
-<p align="center">
-  <img src="web/public/screenshots/incoming-call.png" width="380" alt="Floating incoming call banner" />
-  <img src="web/public/screenshots/active-call.png" width="380" alt="Floating active call banner" />
-</p>
+> Read these trade-offs before installing:
+> - **Apple Silicon Macs (M1–M4):** Targets macOS 13+ (tested on macOS 26.3). Intel Macs lack the Apple Silicon Skywalk Bluetooth interface and are not supported.
+> - **Bluetooth pauses while connected:** Headset Mode uses its own Bluetooth stack (`BTstack` over Skywalk), so other Bluetooth peripherals (AirPods, Bluetooth mouse/keyboard) pause while Headset Mode is ON and reconnect automatically when you disconnect, quit, or exceed your away timeout. Use your Mac’s built-in mic/speakers or wired headphones during calls.
+> - **First launch (not notarized):** Builds are open-source and ad-hoc signed rather than Apple-notarized, so use **right-click -> Open** once on first launch (or verify the SHA-256 checksum / build from source).
+> - **Good to know:** Relies on undocumented macOS Skywalk Bluetooth channels (may require an update after major macOS upgrades) and is not intended for emergency calls.
 
 ## Install
 
 ### Option 1 (Recommended): Manual DMG + SHA-256 Verification
-1. Download **`PhoneHeadset-2.0.3-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
+1. Download **`PhoneHeadset-2.0.4-macOS.dmg`** and `checksums.txt` from [GitHub Releases](https://github.com/igotlinux/PhoneHeadset/releases/latest).
 2. Verify the SHA-256 checksum in Terminal against `checksums.txt` on the release page:
    ```bash
-   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.3-macOS.dmg
+   shasum -a 256 ~/Downloads/PhoneHeadset-2.0.4-macOS.dmg
    ```
 3. Drag **PhoneHeadset.app** into **Applications**. On first launch, right-click **PhoneHeadset.app -> Open**.
 
 ### Option 2 (Optional): Installer Script
-Inspect the full script first at [`web/public/install.sh`](web/public/install.sh). It resolves the latest GitHub release tag, downloads the release ZIP, copies `PhoneHeadset.app` into `/Applications`, clears the quarantine xattr, launches the app, and asks interactively whether to download and open the optional Siri Shortcut:
+Inspect the full script first at [`web/public/install.sh`](web/public/install.sh). It resolves the latest GitHub release tag, verifies the SHA-256 checksum, installs `PhoneHeadset.app` into `/Applications`, clears the quarantine xattr, launches the app, and asks interactively whether to add the optional Siri Shortcut:
 ```bash
 curl -fsSL https://igotlinux.github.io/PhoneHeadset/install.sh | bash
 ```
@@ -45,6 +93,11 @@ cd PhoneHeadset
 ./build.sh --install
 open /Applications/PhoneHeadset.app
 ```
+
+### First-Time Setup (1 Minute)
+1. Open **Phone Headset** from your menu bar, allow **Microphone** and **Bluetooth** permissions, and click **Connect**.
+2. On your Android phone, open **Settings -> Bluetooth**, tap **PhoneHeadset**, verify the **6-digit pairing code** matches on both screens, and allow **Contact sharing** if you want caller ID and contacts sync.
+3. Answer incoming calls from the floating Mac HUD, dial from Contacts/Keypad, or click **Setup Siri** in Settings to enable `"Hey Siri, Call on Phone"`.
 
 ## How Phone Headset Compares (Last Checked: December 21, 2026)
 
@@ -79,6 +132,23 @@ Wideband speech (`mSBC 16 kHz`) is used when the phone supports it; otherwise ca
 | Google Pixel (series) | Not yet verified | Not yet verified | Apple Silicon | Not yet verified | Unverified |
 | Samsung Galaxy (One UI) | Not yet verified | Not yet verified | Apple Silicon | Not yet verified | Unverified |
 | Xiaomi / Redmi (HyperOS / MIUI) | Not yet verified | Not yet verified | Apple Silicon | Not yet verified | Unverified |
+
+## Frequently Asked Questions
+
+**Can I talk on Android phone calls using my MacBook’s microphone and speakers?**  
+Yes. Phone Headset connects over Bluetooth Hands-Free Profile (HFP), routing two-way call audio to your MacBook’s microphone and speakers (or wired headphones) with CoreAudio `VoiceProcessingIO` echo cancellation.
+
+**Do I need to install an Android app, enable ADB, or be on the same Wi-Fi?**  
+No. Your Android phone pairs with Phone Headset over standard Bluetooth just like a car kit or headset. No companion Android APK, USB/wireless debugging, Wi-Fi network, or account is needed.
+
+**How is this different from Apple Continuity or Wi-Fi Phone Link apps?**  
+Apple Continuity works with iPhones. Most Android-to-Mac Wi-Fi/ADB continuity apps show call banners or answer/decline controls while voice audio remains on the phone. Phone Headset focuses on routing two-way cellular voice audio directly through your Mac’s mic and speakers.
+
+**Why does macOS Bluetooth pause while connected, and does it turn back on automatically?**  
+macOS does not expose an API for apps to register as a Bluetooth HFP headset, so Headset Mode talks to the built-in Broadcom Bluetooth controller directly via BTstack over Skywalk. macOS Bluetooth turns back on automatically when you disconnect, quit, leave your desk past the configurable away timeout (default 5 min), or relaunch after a crash.
+
+**Does Phone Headset work on Intel Macs or iPhones?**  
+Intel Macs are not supported because they lack the Apple Silicon Skywalk Bluetooth channel interface. iPhones already have native macOS Continuity calling and are not verified with Phone Headset.
 
 ## Security, Permissions & Privacy
 

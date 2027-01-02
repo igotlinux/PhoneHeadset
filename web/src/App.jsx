@@ -17,7 +17,6 @@ import {
   INSTALL_SCRIPT_SRC_URL,
   INSTALL_SCRIPT_URL,
   COMPAT_REPORT_URL,
-  HERO_VIDEO_URL,
   HERO_REQUIREMENTS,
   BEFORE_YOU_INSTALL,
   TESTED_DEVICES,
@@ -28,8 +27,31 @@ import {
   FAQ_ITEMS,
 } from './data/content.js';
 import CopyButton from './components/CopyButton.jsx';
-import DemoCallPlaceholder from './components/DemoCallPlaceholder.jsx';
 import ComparisonSection from './components/ComparisonSection.jsx';
+
+const HERO_DEMOS = [
+  {
+    id: 'incoming',
+    label: 'Incoming Call',
+    src: './demo-walkthrough.mp4',
+    poster: './demo-poster.webp',
+    caption: 'Android rings → answer on the macOS top-right HUD → live call & hang up.',
+  },
+  {
+    id: 'dialer',
+    label: 'Dial & Contacts',
+    src: './demo-dialer.mp4',
+    poster: './demo-dialer-poster.webp',
+    caption: 'Search Bluetooth-synced contacts, paste in Keypad, and dial Android from Mac.',
+  },
+  {
+    id: 'settings',
+    label: 'Settings & BT Restore',
+    src: './demo-settings.mp4',
+    poster: './demo-settings-poster.webp',
+    caption: 'Sync contacts via PBAP and restore macOS Bluetooth automatically when done.',
+  },
+];
 
 const TroubleshootingPage = lazy(() => import('./pages/TroubleshootingPage.jsx'));
 const ChangelogPage = lazy(() => import('./pages/ChangelogPage.jsx'));
@@ -63,7 +85,8 @@ export default function App() {
   const [showChecksum, setShowChecksum] = useState(false);
   const [trustTab, setTrustTab] = useState('security');
   const [openFaq, setOpenFaq] = useState(0);
-  const [videoReady, setVideoReady] = useState(false);
+  const [heroDemoId, setHeroDemoId] = useState('incoming');
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const [theme, setTheme] = useState(() => {
     try {
@@ -118,27 +141,15 @@ export default function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (route !== 'home') return;
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const saveData = Boolean(navigator.connection && navigator.connection.saveData);
-    if (reduced || saveData) return;
-    let cancelled = false;
-    const enable = () => {
-      if (!cancelled) setVideoReady(true);
-    };
-    if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(enable, { timeout: 600 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback(id);
-      };
-    }
-    const timer = window.setTimeout(enable, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [route]);
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const activeHeroDemo = HERO_DEMOS.find((d) => d.id === heroDemoId) || HERO_DEMOS[0];
 
   const goPage = (page) => {
     setMenuOpen(false);
@@ -333,98 +344,104 @@ export default function App() {
         </Suspense>
       ) : (
         <>
-          {/* === FULL-SCREEN HERO === */}
-          <header className="page" id="top">
-            <div className="video-container" aria-hidden="true">
-              {videoReady && (
-                <motion.div
-                  className="video-wrapper"
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 1.8, ease: EASE }}
-                >
+          {/* === PRODUCT-FIRST HERO === */}
+          <header className="hero-page" id="top">
+            <div className="hero-inner">
+              <motion.div
+                className="hero-copy"
+                initial={{ y: 16, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.65, ease: EASE }}
+              >
+                <div className="footer-subtitle">
+                  <span className="dot" aria-hidden="true" />
+                  <span>
+                    Free &amp; open-source macOS app ·{' '}
+                    <button
+                      type="button"
+                      className="subtitle-version-link"
+                      onClick={() => goPage('changelog')}
+                    >
+                      {latest.tag} ({formatReleaseDate(latest.publishedAt)}, {latest.prerelease ? 'Pre-release' : 'Stable'})
+                    </button>
+                  </span>
+                </div>
+
+                <h1 className="hero-heading">
+                  Talk on Android
+                  <br />
+                  With Your Mac Mic.
+                </h1>
+
+                <p className="hero-lead">
+                  Two-way cellular call audio through your MacBook’s microphone and speakers over Bluetooth HFP, with CoreAudio echo cancellation, PBAP contacts sync, and optional Siri dialing — no Android app, Wi-Fi, or cloud account required.
+                </p>
+
+                <ul className="req-line hero-reqs" aria-label="System requirements and trade-offs">
+                  {HERO_REQUIREMENTS.map((req) => (
+                    <li key={req.label}>{req.label}</li>
+                  ))}
+                </ul>
+
+                <div className="hero-brew-bar" aria-label="Quick Homebrew install">
+                  <code>{brewCmd}</code>
+                  <CopyButton text={brewCmd} ariaLabel="Copy Homebrew install command" />
+                </div>
+
+                <div className="footer-buttons hero-actions">
+                  <button type="button" className="btn-primary" onClick={() => scrollToSection('install')}>
+                    <Download size={14} aria-hidden="true" />
+                    <span>Install for Mac</span>
+                  </button>
+                  <button type="button" className="btn-outline" onClick={() => scrollToSection('compare')}>
+                    Compare
+                  </button>
+                  <a className="btn-outline" href={REPO_URL} target="_blank" rel="noreferrer">
+                    <span>GitHub</span>
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                </div>
+              </motion.div>
+
+              <motion.div
+                className="hero-showcase"
+                initial={{ y: 18, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.75, delay: 0.12, ease: EASE }}
+              >
+                <div className="hero-media-frame">
                   <video
-                    src={HERO_VIDEO_URL}
-                    autoPlay
+                    key={activeHeroDemo.id}
+                    src={activeHeroDemo.src}
+                    poster={activeHeroDemo.poster}
+                    autoPlay={!prefersReducedMotion}
                     muted
                     loop
                     playsInline
-                    preload="none"
+                    controls
+                    preload="metadata"
+                    aria-label={`Phone Headset ${activeHeroDemo.label} demo: ${activeHeroDemo.caption}`}
                   />
-                </motion.div>
-              )}
-            </div>
-
-            <div className="spacer" />
-
-            <div className="bottom-footer">
-              <motion.div
-                className="footer-inner"
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 1.0, delay: 0.5, ease: EASE }}
-              >
-                <div className="footer-left">
-                  <motion.div
-                    className="footer-subtitle"
-                    initial={{ y: 16, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
-                  >
-                    <span className="dot" aria-hidden="true" />
-                    <span>
-                      Open-source Mac headset for Android calls &amp; Siri ·{' '}
-                      <button
-                        type="button"
-                        className="subtitle-version-link"
-                        onClick={() => goPage('changelog')}
-                      >
-                        {latest.tag} ({formatReleaseDate(latest.publishedAt)}, {latest.prerelease ? 'Pre-release' : 'Stable'})
-                      </button>
-                    </span>
-                  </motion.div>
-
-                  <motion.h1
-                    className="footer-heading"
-                    initial={{ y: 20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.8, ease: EASE }}
-                  >
-                    <div>Talk on Android</div>
-                    <div>With Your Mac Mic.</div>
-                  </motion.h1>
-
-                  <ul className="req-line" aria-label="System requirements and trade-offs">
-                    {HERO_REQUIREMENTS.map((req) => (
-                      <li key={req.label}>{req.label}</li>
-                    ))}
-                  </ul>
-
-                  <motion.div
-                    className="footer-buttons"
-                    initial={{ y: 16, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 1.0, ease: EASE }}
-                  >
-                    <button type="button" className="btn-primary" onClick={() => scrollToSection('install')}>
-                      Download for Mac
-                    </button>
-                    <button type="button" className="btn-outline" onClick={() => scrollToSection('screenshots')}>
-                      Watch Walkthrough
-                    </button>
-                  </motion.div>
                 </div>
 
-                <div className="footer-tags">
-                  <button type="button" className="tag-button" onClick={() => scrollToSection('compare')}>
-                    Compare
-                  </button>
-                  <button type="button" className="tag-button" onClick={() => scrollToSection('tested')}>
-                    Tested Devices
-                  </button>
-                  <button type="button" className="tag-button" onClick={() => goPage('troubleshooting')}>
-                    Troubleshooting
-                  </button>
+                <div className="hero-demo-bar">
+                  <div className="hero-demo-tabs" role="tablist" aria-label="Switch demo scenes">
+                    {HERO_DEMOS.map((demo) => (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={heroDemoId === demo.id}
+                        className={`hero-demo-tab ${heroDemoId === demo.id ? 'is-active' : ''}`}
+                        onClick={() => setHeroDemoId(demo.id)}
+                      >
+                        {demo.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="hero-demo-caption">
+                    {activeHeroDemo.caption} <span>Interface demo ({latest.tag}) from compiled macOS SwiftUI views.</span>
+                  </p>
                 </div>
               </motion.div>
             </div>
@@ -644,28 +661,20 @@ export default function App() {
               </div>
             </section>
 
-            {/* === SECTION 2: WALKTHROUGH VIDEO & INTERFACE === */}
+            {/* === SECTION 2: INTERFACE SCREENSHOTS === */}
             <section className="section" id="screenshots" aria-labelledby="screenshots-heading">
               <div className="section-inner">
                 <div className="section-header-split">
                   <div>
-                    <div className="section-kicker">See It In Action</div>
+                    <div className="section-kicker">Interface · {latest.tag}</div>
                     <h2 className="section-title" id="screenshots-heading">Clean native macOS interface.</h2>
                   </div>
                   <p className="section-desc">
-                    Bluetooth HFP call audio with CoreAudio echo cancellation, PBAP contacts &amp; recents, floating call banners, and keypad DTMF — no Android app required.
+                    Bluetooth HFP call audio with CoreAudio echo cancellation, PBAP contacts &amp; recents, floating call banners, away-timeout Bluetooth restore, and keypad DTMF — no Android app required.
                   </p>
                 </div>
 
-                <div id="demo">
-                  <DemoCallPlaceholder
-                    src="./demo-walkthrough.mp4"
-                    poster="./demo-poster.webp"
-                    caption="Product interface demo (v2.0.4, 11s): incoming Android call answered on the real macOS top-right HUD with two-way Bluetooth HFP routing. An unedited live-camera microphone call recording will be added once captured."
-                  />
-                </div>
-
-                <div className="shots-grid" style={{ marginTop: '24px' }}>
+                <div className="shots-grid">
                   <figure className="shot-card">
                     <picture>
                       <source

@@ -7,7 +7,6 @@ export const INSTALL_SCRIPT_SRC_URL = `${REPO_URL}/blob/main/web/public/install.
 export const INSTALL_SCRIPT_URL = 'https://igotlinux.github.io/PhoneHeadset/install.sh';
 export const COMPAT_REPORT_URL = `${REPO_URL}/issues/new?template=compatibility-report.md`;
 export const BUG_REPORT_URL = `${REPO_URL}/issues/new`;
-export const HERO_VIDEO_URL = 'https://meez.design/web/media/ext/a9e8d581015638ec.mp4';
 
 export const HERO_REQUIREMENTS = [
   { label: 'Apple Silicon Mac', note: 'M-series Macs' },
@@ -131,7 +130,7 @@ export const PRIVACY_ITEMS = [
   },
   {
     title: 'Audited outbound network calls',
-    body: 'Verified in source: the app sends no telemetry, analytics, or cloud API requests. Its single outbound HTTP request is an optional fallback download of Call-on-Phone.shortcut from GitHub Pages if you click Setup Siri Shortcut and the bundled copy inside the app is missing. Separately, this documentation site loads the Inter font from Google Fonts and the hero background video from an external URL (meez.design).',
+    body: 'Verified in source: the app sends no telemetry, analytics, or cloud API requests. Its single outbound HTTP request is an optional fallback download of Call-on-Phone.shortcut from GitHub Pages if you click Setup Siri Shortcut and the bundled copy inside the app is missing. Separately, this documentation site loads the Inter font from Google Fonts.',
   },
   {
     title: 'Where local data is stored & retention',
